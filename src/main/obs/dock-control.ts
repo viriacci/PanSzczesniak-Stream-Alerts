@@ -2,9 +2,10 @@ import {createServer,type Server,type Socket} from 'node:net'
 import {randomBytes,timingSafeEqual} from 'node:crypto'
 import {writeFileSync,renameSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
+import type {QueueState,QueueCommand} from '../../shared/queue.ts'
 
-export interface DockState {version:string;volume:number;muted:boolean;pending:number;twitch:string;overlayUrl:string;overlayClients?:number}
-export interface DockHandlers {state:()=>DockState;volume:(value:number)=>void;mute:(value:boolean)=>void;test:()=>void;reload:()=>void;show:()=>void;quit:()=>void;restart:()=>void}
+export interface DockState {version:string;volume:number;muted:boolean;pending:number;twitch:string;overlayUrl:string;overlayClients?:number;queue?:{paused:boolean;online:boolean;approvedId?:number;current:string;playing:boolean;items:{id:number;text:string;title:string}[]}}
+export interface DockHandlers {state:()=>DockState;volume:(value:number)=>void;mute:(value:boolean)=>void;test:()=>void;reload:()=>void;show:()=>void;quit:()=>void;restart:()=>void;queueState?:()=>QueueState;queueCommand?:(command:QueueCommand)=>void}
 export interface DockDescriptor {exe:string;pipe:string;token:string;pid:number}
 export function dispatchDock(value:unknown,token:string,handlers:DockHandlers):DockState{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid request')
@@ -12,6 +13,9 @@ export function dispatchDock(value:unknown,token:string,handlers:DockHandlers):D
  if(typeof x.token!=='string'||!/^[a-f0-9]{64}$/.test(x.token)||!timingSafeEqual(Buffer.from(x.token),Buffer.from(token)))throw Error('Unauthorized')
  switch(x.command){
   case 'status':break
+  case 'queue-status':break
+  case 'queue-pause':if(typeof x.value!=='boolean'||!handlers.queueCommand)throw Error('Invalid pause');handlers.queueCommand({type:'pause',paused:x.value});break
+  case 'queue-approve':case 'queue-skip':if(typeof x.value!=='number'||!Number.isSafeInteger(x.value)||x.value<1||!handlers.queueCommand)throw Error('Invalid alert id');handlers.queueCommand({type:x.command==='queue-approve'?'approve':'skip-pending',id:x.value});break
   case 'volume':if(typeof x.value!=='number'||!Number.isInteger(x.value)||x.value<0||x.value>100)throw Error('Invalid volume');handlers.volume(x.value);break
   case 'mute':if(typeof x.value!=='boolean')throw Error('Invalid mute');handlers.mute(x.value);break
   case 'test':handlers.test();break
@@ -21,7 +25,9 @@ export function dispatchDock(value:unknown,token:string,handlers:DockHandlers):D
   case 'restart':handlers.restart();break
   default:throw Error('Invalid command')
  }
- return handlers.state()
+ const state=handlers.state()
+ if(typeof x.command==="string"&&x.command.startsWith("queue-")&&handlers.queueState){const q=handlers.queueState();return {...state,queue:{paused:q.settings.paused,online:q.online,approvedId:q.approvedId,current:q.current?.text.slice(0,300)??"",playing:!!q.current,items:q.pending.slice(0,25).map(item=>({id:item.id,title:item.title.slice(0,80),text:item.text.slice(0,180)}))}}}
+ return state
 }
 export class DockControl{
  private server?:Server

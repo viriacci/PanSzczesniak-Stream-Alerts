@@ -22,3 +22,13 @@ test('real local pipe authenticates command and returns state',async()=>{
   assert.equal((await send('b'.repeat(64),'volume',20)).ok,false);assert.equal(volume,100);assert.equal((await send(d.token,'volume',45)).state.volume,45)
  }finally{dock.stop();await rm(dir,{recursive:true,force:true})}
 })
+
+test('queue dock restricts approval, skip and pause to authenticated typed commands',()=>{
+ const token='a'.repeat(64),received:unknown[]=[]
+ const h:DockHandlers={state:()=>({version:'2',volume:100,muted:false,pending:0,twitch:'connected',overlayUrl:''}),volume:()=>{},mute:()=>{},test:()=>{},quit:()=>{},restart:()=>{},reload:()=>{},show:()=>{},queueCommand:c=>received.push(c),queueState:()=>({settings:{paused:true,muted:false,volume:100,gapMs:500},current:null,pending:[],pendingCount:0,history:[],online:true})}
+ assert.throws(()=>dispatchDock({token:'b'.repeat(64),command:'queue-approve',value:1},token,h))
+ assert.throws(()=>dispatchDock({token,command:'queue-approve',value:'1'},token,h))
+ assert.equal(dispatchDock({token,command:'queue-status'},token,h).queue?.paused,true)
+ dispatchDock({token,command:'queue-approve',value:7},token,h);dispatchDock({token,command:'queue-skip',value:9},token,h);dispatchDock({token,command:'queue-pause',value:false},token,h)
+ assert.deepEqual(received,[{type:'approve',id:7},{type:'skip-pending',id:9},{type:'pause',paused:false}])
+})

@@ -53,3 +53,23 @@ test('failed replacement socket does not terminate a still-valid EventSub connec
   old.message('notification',{event:{user_name:'viewer'}},{message_id:'one',subscription_type:'channel.follow'});assert.equal(events.length,1)
  }finally{client.stop()}
 })
+
+import {openDatabase} from '../src/main/database/index.ts'
+import {AlertQueue,type Transport} from '../src/main/alerts/queue.ts'
+import {defaultRule} from '../src/shared/alerts.ts'
+test('real EventSub notification enters paused queue and only approved item plays',async()=>{
+ const db=openDatabase(':memory:'),sockets:Socket[]=[],details:string[]=[];let playing=''
+ const transport:Transport={online:()=>true,send:p=>{playing=p.attempt;return true},active:id=>id===playing,cancel:()=>{playing=''},volume:()=>{}}
+ const queue=new AlertQueue(db,transport)
+ const client=new EventSub({identity:{userId:'42',login:'test'},helix:async(_path,body:any)=>{if(body.type==='channel.cheer')throw Error('403');return {}}},(_phase,detail)=>details.push(detail),e=>queue.enqueue(e,{...defaultRule(e.kind),enabled:true}),()=>{const s=new Socket();sockets.push(s);return s as unknown as WebSocket})
+ try{
+  queue.command({type:'pause',paused:true});client.start()
+  const s=sockets[0]!;s.message('session_welcome',{session:{id:'session',keepalive_timeout_seconds:10}});await settle()
+  assert.match(details.at(-1)!,/channel.cheer/)
+  s.message('notification',{event:{user_name:'Viewer'}},{message_id:'actual-follow',subscription_type:'channel.follow'});await settle()
+  assert.equal(queue.state().pendingCount,1);assert.equal(queue.state().pending[0]?.source,'twitch')
+  const id=queue.state().pending[0]!.id;queue.command({type:'approve',id});assert.equal(queue.state().current?.id,id)
+  assert.throws(()=>queue.command({type:'skip-pending',id}));assert.equal(queue.acknowledge(playing),true)
+  assert.equal(queue.state().settings.paused,true)
+ }finally{client.stop();queue.stop();db.close()}
+})
