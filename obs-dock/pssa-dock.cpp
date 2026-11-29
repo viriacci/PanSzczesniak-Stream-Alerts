@@ -2,6 +2,7 @@
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <QWidget>
+#include <QDockWidget>
 #include <QScrollArea>
 #include <QSizePolicy>
 #include <graphics/vec2.h>
@@ -330,12 +331,23 @@ public:
 static constexpr const char *queueDockId="pssa-alert-queue-dock";
 static QPointer<QueueDock> queueWidget;
 static QPointer<Dock> widget;
+// OBS registers plugin docks floating and hidden. Dock them before OBS restores
+// its saved layout; do not force visibility or override later user moves.
+static void dockInitially(QWidget *content){
+ if(auto *dock=qobject_cast<QDockWidget*>(content->parentWidget())){
+  const bool hidden=dock->isHidden();
+  dock->setFloating(false);
+  if(hidden)dock->hide();
+ }
+}
 static void frontendEvent(enum obs_frontend_event event,void*){if(event==OBS_FRONTEND_EVENT_EXIT&&widget)widget->obsExit();}
 bool obs_module_load(void){
  widget=new Dock;
  if(!obs_frontend_add_dock_by_id(dockId,"PSSA Control Dock",widget.data())){delete widget.data();widget.clear();return false;}
+ dockInitially(widget.data());
  queueWidget=new QueueDock;
  if(!obs_frontend_add_dock_by_id(queueDockId,"PSSA - Kolejka alertow",queueWidget.data())){delete queueWidget.data();queueWidget.clear();}
+ else dockInitially(queueWidget.data());
  obs_frontend_add_event_callback(frontendEvent,nullptr);return true;
 }
 void obs_module_unload(void){
