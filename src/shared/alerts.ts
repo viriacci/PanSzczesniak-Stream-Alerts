@@ -7,7 +7,7 @@ export interface AlertEvent { id:string; kind:AlertKind; user:string; rewardId?:
 export interface AlertRule { key:string; enabled:boolean; title:string; image:string; audio:string; duration:number; template:string; layout?:AlertLayout; scene?:Scene; variants?:AlertVariant[]; priority:number; cooldown:number; volume:number; minCount:number }
 export interface Border {border_width:number;border_color:string;border_style:string}
 export interface AlertLayout { image:{x:number;y:number;width:number;height:number}&Border; caption:{x:number;y:number;width:number;height:number;font_size:number;font_color:string;bg_color:string;bg_opacity:number;font_family:string}&Border; anim_in:string;anim_out:string;anim_duration_ms:number }
-export interface TwitchState { phase:'disconnected'|'authorizing'|'connecting'|'connected'|'retrying'|'error'; login:string; detail:string; overlayUrl:string; clients:number; publicLogin?:boolean; deviceCode?:string }
+export interface TwitchState { phase:'disconnected'|'authorizing'|'connecting'|'connected'|'retrying'|'error'; login:string; detail:string; overlayUrl:string; clients:number; publicLogin?:boolean; deviceCode?:string;lastAlert?:{at:number;kind:AlertKind;outcome:"queued"|"filtered"|"error"} }
 export interface Reward {id:string;title:string;cost:number;image?:string;color?:string}
 export function rewardImage(value:unknown):string|undefined{
  if(typeof value!=='string'||value.length>2048)return undefined

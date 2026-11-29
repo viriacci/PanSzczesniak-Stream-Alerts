@@ -181,3 +181,28 @@ test('unchanged queue telemetry reuses pending count and observers see completed
   assert.deepEqual(seen.at(-1),{playing:false,pending:1,delay:500})
  }finally{f.q.onChange=()=>{};f.q.stop();f.db.close()}
 })
+
+test('paused queue plays exactly one explicitly approved Twitch event and stays paused',()=>{
+ const f=fixture()
+ try{
+  f.connect(true);f.q.command({type:'pause',paused:true})
+  f.q.enqueue(f.event('first'),f.rule);f.q.enqueue(f.event('second'),f.rule)
+  const [a,b]=f.q.state().pending
+  assert.equal(f.q.state().current,null)
+  f.q.command({type:'approve',id:b!.id});assert.equal(f.q.state().current?.id,b!.id)
+  assert.throws(()=>f.q.command({type:'approve',id:a!.id}))
+  f.ack();f.advance(500);assert.equal(f.q.state().current,null);assert.equal(f.q.state().settings.paused,true)
+  f.q.command({type:'skip',id:a!.id});assert.equal(f.q.state().pendingCount,0)
+  f.q.enqueue(f.event('third'),f.rule);f.q.command({type:'pause',paused:false});assert.ok(f.q.state().current)
+ }finally{f.q.stop();f.db.close()}
+})
+test('manual approval respects gap, does not replay automatically after disconnect, and can be skipped',()=>{
+ const f=fixture()
+ try{
+  f.connect(true);f.q.enqueue(f.event('a'),f.rule);f.q.command({type:'pause',paused:true});f.q.enqueue(f.event('b'),f.rule);f.ack()
+  const id=f.q.state().pending[0]!.id;f.q.command({type:'approve',id});assert.equal(f.q.state().approvedId,id);assert.equal(f.q.nextDelay(),500)
+  f.advance(500);assert.equal(f.q.state().current?.id,id);f.connect(false);f.q.tick();f.connect(true);f.advance(1000);assert.equal(f.q.state().current,null)
+  f.q.command({type:'approve',id});assert.equal(f.q.state().current?.id,id);f.ack()
+  f.q.enqueue(f.event('c'),f.rule);const c=f.q.state().pending[0]!.id;f.q.command({type:'approve',id:c});f.q.command({type:'skip',id:c});f.advance(500);assert.equal(f.q.state().current,null)
+ }finally{f.q.stop();f.db.close()}
+})

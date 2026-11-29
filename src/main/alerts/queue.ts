@@ -21,6 +21,7 @@ export class AlertQueue {
  private now:()=>number
  private settings:QueueSettings
  private current?:Active
+ private approvedId?:number
  private nextAt=0
  private stopped=false
  private hasPending=false
@@ -37,7 +38,7 @@ export class AlertQueue {
   if(this.stopped)return null
   const now=this.now()
   if(this.current)return this.transport.active(this.current.attempt)?Math.max(0,this.current.deadline-now):0
-  if(!this.hasPending||this.settings.paused||!this.transport.online())return null
+  if(!this.hasPending||(this.settings.paused&&this.approvedId===undefined)||!this.transport.online())return null
   return Math.max(0,this.nextAt-now)
  }
  constructor(db:DatabaseSync,transport:Transport,now=Date.now){
@@ -61,7 +62,7 @@ export class AlertQueue {
   const current=this.current?this.db.prepare('SELECT '+fields+' FROM alert_queue WHERE id=?').get(this.current.id):undefined
   const pending=this.db.prepare('SELECT '+fields+" FROM alert_queue WHERE status='pending' ORDER BY priority DESC,position,id LIMIT 100").all().map(r=>this.summary(r))
   const history=this.db.prepare('SELECT '+fields+historyQueryTail).all().map(r=>this.summary(r))
-  const state={settings:{...this.settings},current:current?this.summary(current):null,pending,pendingCount:this.pendingCount(),history,online};this.cached={revision:this.revision,online,state};return state
+  const state={settings:{...this.settings},current:current?this.summary(current):null,pending,pendingCount:this.pendingCount(),history,online,approvedId:this.approvedId};this.cached={revision:this.revision,online,state};return state
  }
  enqueue(event:AlertEvent,rule:AlertRule,source:QueueSource='twitch'){
   return this.insert(source+':'+event.id,source,parseRule(rule),renderText(rule.template,event),event.count??event.months??0,eventVariables(event))
@@ -94,9 +95,10 @@ export class AlertQueue {
    if(now>=this.current.deadline){this.finish('failed','ack-timeout',true);return}
    return
   }
-  if(!this.hasPending||this.settings.paused||now<this.nextAt||!this.transport.online())return
-  const row=this.db.prepare("SELECT * FROM alert_queue WHERE status='pending' ORDER BY priority DESC,position,id LIMIT 1").get()
-  if(!row){this.hasPending=false;return}
+  if(!this.hasPending||(this.settings.paused&&this.approvedId===undefined)||now<this.nextAt||!this.transport.online())return
+  const row=this.settings.paused?this.db.prepare("SELECT * FROM alert_queue WHERE status='pending' AND id=?").get(this.approvedId!):this.db.prepare("SELECT * FROM alert_queue WHERE status='pending' ORDER BY priority DESC,position,id LIMIT 1").get()
+  if(!row){if(this.approvedId!==undefined){this.approvedId=undefined;this.changed()}else this.hasPending=false;return}
+  this.approvedId=undefined
   const item=this.decode(row),attempt=randomUUID()
   this.db.prepare("UPDATE alert_queue SET status='playing',attempts=attempts+1,reason='' WHERE id=?").run(item.id)
   this.current={id:item.id,attempt,deadline:now+item.rule.duration*1000+10000,rule:item.rule};this.changed()
@@ -127,14 +129,23 @@ export class AlertQueue {
    if(!this.enqueue({id:randomUUID(),kind:'redemption',user:'Test PSSA'},rule,'test'))throw Error('Queue is full')
    return this.state()
   }
-  if(command.type==='settings'){
-   this.db.prepare("INSERT INTO settings(key,value) VALUES ('queue.v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(command.settings))
-   this.settings=command.settings
+  if(command.type==='settings'||command.type==='pause'){
+   const settings=command.type==='pause'?{...this.settings,paused:command.paused}:command.settings
+   this.db.prepare("INSERT INTO settings(key,value) VALUES ('queue.v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(settings))
+   this.settings=settings
+   if(!settings.paused)this.approvedId=undefined
    if(this.current)this.transport.volume(this.current.attempt,this.effective(this.current.rule))
   }else{
    const item=this.get(command.id);if(!item)throw Error('Alert not found')
    switch(command.type){
+    case 'approve':
+     if(!this.settings.paused||this.current||this.approvedId!==undefined||!this.transport.online()||item.status!=='pending')throw Error('Manual playback unavailable')
+     this.approvedId=item.id;break
+    case 'skip-pending':
+     if(item.status!=='pending')throw Error('Alert is not pending')
+     // fall through to the existing skip operation
     case 'skip':
+     if(this.approvedId===item.id)this.approvedId=undefined;
      if(item.status==='playing'&&this.current?.id===item.id)this.finish('skipped','manual',true)
      else if(item.status==='pending')this.db.prepare("UPDATE alert_queue SET status='skipped',finished_at=?,reason='manual' WHERE id=?").run(this.now(),item.id)
      else throw Error('Alert is not pending')

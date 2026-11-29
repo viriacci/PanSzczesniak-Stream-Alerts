@@ -9,6 +9,8 @@
 #include <QVBoxLayout>
 #include <QGridLayout>
 #include <QLabel>
+#include <QListWidget>
+#include <QAbstractItemView>
 #include <QPushButton>
 #include <QToolButton>
 #include <QSlider>
@@ -20,6 +22,7 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QLocalSocket>
 #include <QProcess>
 #include <QPointer>
@@ -256,15 +259,88 @@ public:
   QLocalSocket s;s.connectToServer(d.value("pipe").toString());if(s.waitForConnected(200)){s.write(request(d,"quit"));s.flush();if(s.bytesToWrite()>0)s.waitForBytesWritten(200);if(!s.bytesAvailable())s.waitForReadyRead(200);}
  }
 };
+class QueueDock final:public QWidget{
+ QLabel *status{},*current{},*count{},*notice{};
+ QPushButton *play{},*pause{},*approve{},*skip{};
+ QListWidget *items{};
+ QTimer timer;
+ QPointer<QLocalSocket> socket;
+ QByteArray response;
+ bool ready=false,paused=false,overlayOnline=false,playing=false,approvalPending=false;
+ void controls(){
+  const bool idle=ready&&!socket;
+  play->setEnabled(idle&&paused);pause->setEnabled(idle&&!paused);
+  const bool selected=idle&&paused&&items->currentItem();
+  approve->setEnabled(selected&&overlayOnline&&!playing&&!approvalPending);
+  skip->setEnabled(selected);
+ }
+ void disconnected(){ready=false;status->setText(trp("Brak połączenia z PSSA"));current->clear();count->clear();items->clear();controls();}
+ void apply(const QJsonObject &data){
+  const auto q=data.value("queue").toObject();
+  if(q.isEmpty()){disconnected();status->setText(trp("Zaktualizuj aplikację PSSA"));return;}
+  ready=true;paused=q.value("paused").toBool();overlayOnline=q.value("online").toBool();
+  const QString active=q.value("current").toString();playing=!active.isEmpty()||q.value("playing").toBool();approvalPending=q.contains("approvedId")&&!q.value("approvedId").isNull();
+  status->setText((paused?trp("Ręczne zatwierdzanie"):trp("Odtwarzanie automatyczne"))+trp(" · ")+(overlayOnline?trp("Nakładka połączona"):trp("Nakładka offline")));
+  current->setText(active.isEmpty()?trp("Brak aktywnego alertu"):trp("Odtwarzany: ")+active);
+  const auto entries=q.value("items").toArray();const auto selected=items->currentItem()?items->currentItem()->data(Qt::UserRole).toLongLong():0;
+  bool same=entries.size()==items->count();
+  for(int i=0;same&&i<entries.size();++i){const auto e=entries.at(i).toObject();same=items->item(i)->data(Qt::UserRole).toLongLong()==e.value("id").toInteger()&&items->item(i)->text()==e.value("title").toString()+QStringLiteral("\n")+e.value("text").toString();}
+  if(!same){QSignalBlocker block(items);items->clear();for(const auto &entry:entries){const auto e=entry.toObject();auto *item=new QListWidgetItem(e.value("title").toString()+QStringLiteral("\n")+e.value("text").toString(),items);item->setData(Qt::UserRole,e.value("id").toInteger());if(selected==e.value("id").toInteger())items->setCurrentItem(item);}}
+  count->setText(trp("Oczekujące: ")+QString::number(data.value("pending").toInt())+(approvalPending?trp(" · zatwierdzony alert czeka"):QString()));
+  controls();
+ }
+ void send(const QString &command,const QJsonValue &value=QJsonValue()){
+  if(socket)return;
+  const auto d=descriptor();if(!validDescriptor(d)){disconnected();return;}
+  auto *s=new QLocalSocket(this);socket=s;response.clear();controls();
+  auto finish=[this,s,command](bool success){
+   if(socket!=s)return;
+   socket.clear();s->abort();s->deleteLater();
+   if(!success){if(command=="queue-status")disconnected();else notice->setText(trp("Polecenie odrzucone. Sprawdź kolejkę i połączenie."));}
+   else if(command!="queue-status")notice->clear();
+   controls();
+  };
+  connect(s,&QLocalSocket::connected,this,[s,d,command,value](){s->write(request(d,command,value));s->flush();});
+  connect(s,&QLocalSocket::readyRead,this,[this,s,finish](){
+   if(socket!=s)return;response+=s->readAll();if(response.size()>131072){finish(false);return;}
+   const auto end=response.indexOf('\n');if(end<0)return;
+   const auto r=QJsonDocument::fromJson(response.left(end)).object();if(!r.value("ok").toBool()){finish(false);return;}
+   apply(r.value("state").toObject());finish(true);
+  });
+  connect(s,&QLocalSocket::errorOccurred,this,[finish](QLocalSocket::LocalSocketError){finish(false);});
+  connect(s,&QLocalSocket::disconnected,this,[finish](){finish(false);});
+  QTimer::singleShot(1500,s,[finish](){finish(false);});s->connectToServer(d.value("pipe").toString());
+ }
+ void selectedCommand(const QString &command){if(auto *item=items->currentItem())send(command,QJsonValue(item->data(Qt::UserRole).toLongLong()));}
+public:
+ QueueDock(){
+  auto *layout=new QVBoxLayout(this);layout->setContentsMargins(8,8,8,8);layout->setSpacing(5);
+  status=new QLabel(trp("Sprawdzanie…"),this);status->setWordWrap(true);layout->addWidget(status);
+  auto *buttons=new QGridLayout;play=new QPushButton(trp("▶ Auto"),this);pause=new QPushButton(trp("Ⅱ Ręcznie"),this);buttons->addWidget(play,0,0);buttons->addWidget(pause,0,1);layout->addLayout(buttons);
+  current=new QLabel(this);current->setTextFormat(Qt::PlainText);current->setWordWrap(true);layout->addWidget(current);
+  count=new QLabel(this);count->setWordWrap(true);layout->addWidget(count);
+  items=new QListWidget(this);items->setWordWrap(true);items->setSelectionMode(QAbstractItemView::SingleSelection);items->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);layout->addWidget(items,1);
+  auto *actions=new QGridLayout;approve=new QPushButton(trp("Odtwórz"),this);skip=new QPushButton(trp("Pomiń"),this);actions->addWidget(approve,0,0);actions->addWidget(skip,0,1);layout->addLayout(actions);
+  notice=new QLabel(this);notice->setWordWrap(true);layout->addWidget(notice);
+  connect(play,&QPushButton::clicked,this,[this](){send("queue-pause",false);});connect(pause,&QPushButton::clicked,this,[this](){send("queue-pause",true);});
+  connect(approve,&QPushButton::clicked,this,[this](){selectedCommand("queue-approve");});connect(skip,&QPushButton::clicked,this,[this](){selectedCommand("queue-skip");});connect(items,&QListWidget::itemSelectionChanged,this,[this](){controls();});
+  timer.setInterval(1000);connect(&timer,&QTimer::timeout,this,[this](){if(isVisible())send("queue-status");});controls();timer.start();
+ }
+};
+static constexpr const char *queueDockId="pssa-alert-queue-dock";
+static QPointer<QueueDock> queueWidget;
 static QPointer<Dock> widget;
 static void frontendEvent(enum obs_frontend_event event,void*){if(event==OBS_FRONTEND_EVENT_EXIT&&widget)widget->obsExit();}
 bool obs_module_load(void){
  widget=new Dock;
  if(!obs_frontend_add_dock_by_id(dockId,"PSSA Control Dock",widget.data())){delete widget.data();widget.clear();return false;}
+ queueWidget=new QueueDock;
+ if(!obs_frontend_add_dock_by_id(queueDockId,"PSSA - Kolejka alertow",queueWidget.data())){delete queueWidget.data();queueWidget.clear();}
  obs_frontend_add_event_callback(frontendEvent,nullptr);return true;
 }
 void obs_module_unload(void){
  obs_frontend_remove_event_callback(frontendEvent,nullptr);
+ if(queueWidget)obs_frontend_remove_dock(queueDockId);queueWidget.clear();
  if(widget)obs_frontend_remove_dock(dockId);
  widget.clear();
 }

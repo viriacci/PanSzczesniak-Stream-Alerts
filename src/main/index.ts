@@ -168,6 +168,7 @@ async function start(): Promise<void> {
     state:()=>{const a=activeAlerts.state();return {version:app.getVersion(),volume:a.queue.settings.volume,muted:a.queue.settings.muted,pending:a.queue.pendingCount,twitch:a.twitch.phase,overlayUrl:a.twitch.overlayUrl,overlayClients:a.twitch.clients}},
     volume:value=>{activeAlerts.queueCommand({type:'settings',settings:{...activeAlerts.state().queue.settings,volume:value}})},
     mute:value=>{activeAlerts.queueCommand({type:'settings',settings:{...activeAlerts.state().queue.settings,muted:value}})},
+    queueState:()=>activeAlerts.state().queue,queueCommand:command=>{activeAlerts.queueCommand(command)},
     test:()=>{activeAlerts.queueCommand({type:'test'})},reload:()=>{activeAlerts.reloadOverlay()},show:()=>reveal(),quit:()=>dockExit(false),restart:()=>dockExit(true)
    });try{dockDescriptor=await dockControl.start()}catch(e){dockControl.stop();if(smoke)throw e;log('dock-control-unavailable')}
   }
@@ -346,6 +347,8 @@ async function start(): Promise<void> {
     const descriptor=dockDescriptor;
     const control=(command:string,value?:unknown)=>new Promise<any>((resolve,reject)=>{const address=process.platform==='win32'?'\\\\.\\pipe\\'+descriptor.pipe:descriptor.pipe;const s=createConnection(address);let response='';s.setTimeout(3000,()=>{s.destroy();reject(Error('Dock smoke timeout'))});s.on('error',reject);s.on('connect',()=>s.write(JSON.stringify({token:descriptor.token,command,value})+'\n'));s.on('data',b=>response+=b.toString());s.on('end',()=>{try{resolve(JSON.parse(response))}catch(e){reject(e)}})});
     if(!(await control('volume',35)).ok||activeAlerts.state().queue.settings.volume!==35||window)throw Error('Dock volume in background failed');
+    if(!(await control('queue-pause',true)).state?.queue?.paused||!activeAlerts.state().queue.settings.paused)throw Error('Dock queue pause failed');
+    if(!(await control('queue-status')).state?.queue?.paused||!(await control('queue-pause',false)).ok||activeAlerts.state().queue.settings.paused)throw Error('Dock queue resume failed');
     if(!(await control('mute',true)).state?.muted||!(await control('mute',false)).ok||!(await control('volume',100)).ok)throw Error('Dock mute smoke failed');
     await showWindow(false)
     const reopened:BrowserWindow|undefined=BrowserWindow.getAllWindows().find(w=>w.id!==oldId)

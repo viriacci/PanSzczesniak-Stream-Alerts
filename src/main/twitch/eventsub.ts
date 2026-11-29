@@ -47,11 +47,12 @@ export class EventSub {
      if(migrated){if(typeof m.payload?.session?.id!=='string'||!m.payload.session.id)throw Error('Invalid migration session');const old=this.current;this.current=s;this.pending=undefined;if(old&&old!==s)this.close(old)}
      else{
       const identity=this.auth.identity,session=m.payload?.session?.id;if(!identity||typeof session!=='string'||!session)throw Error('Brak sesji Twitch')
-      const results=await Promise.allSettled(subscriptions(identity.userId).map(sub=>this.auth.helix('eventsub/subscriptions',{...sub,transport:{method:'websocket',session_id:session}})))
+      const requested=subscriptions(identity.userId)
+      const results=await Promise.allSettled(requested.map(sub=>this.auth.helix('eventsub/subscriptions',{...sub,transport:{method:'websocket',session_id:session}})))
       if(!this.sockets.has(s)||this.stopped)return
       const failed=results.filter(x=>x.status==='rejected').length
-      if(failed===results.length){this.state('error','Twitch odrzucił wszystkie subskrypcje');this.stop();return}
-      this.subscriptionDetail=failed?('Nieaktywne subskrypcje: '+failed):'EventSub aktywny';this.attempts=0;this.state('connected',this.subscriptionDetail);return
+      if(failed===results.length){this.state('error','Twitch odrzucił wszystkie subskrypcje: '+requested.map(s=>s.type).join(', '));this.stop();return}
+      this.subscriptionDetail=failed?('Nieaktywne subskrypcje: '+results.flatMap((r,i)=>r.status==='rejected'?[requested[i]!.type]:[]).join(', ')):'EventSub aktywny';this.attempts=0;this.state('connected',this.subscriptionDetail);return
      }
      this.attempts=0;this.state('connected',this.subscriptionDetail);return
     }

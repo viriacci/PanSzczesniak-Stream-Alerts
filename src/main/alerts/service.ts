@@ -36,6 +36,7 @@ export class AlertsService {
  private phase:TwitchState['phase']='disconnected'
  private detail=''
  private deviceCode=''
+ private lastAlert?:TwitchState['lastAlert']
  private rewards:Reward[]=[]
  private media:string
  private directory:string
@@ -78,7 +79,7 @@ export class AlertsService {
   })
  }
  telemetry(){return {...this.queue.telemetry(),overlayClients:this.overlay.clients,twitchPhase:this.phase}}
- state():AlertState{return {profileId:activeProfile(this.db),twitch:{phase:this.phase,login:this.auth.identity?.login??'',detail:this.detail,overlayUrl:this.overlay.url,clients:this.overlay.clients,publicLogin:!!publicClientId,deviceCode:this.deviceCode},rules:rules(this.db),rewards:this.rewards,queue:this.queue.state()}}
+ state():AlertState{return {profileId:activeProfile(this.db),twitch:{phase:this.phase,login:this.auth.identity?.login??'',detail:this.detail,overlayUrl:this.overlay.url,clients:this.overlay.clients,publicLogin:!!publicClientId,deviceCode:this.deviceCode,lastAlert:this.lastAlert},rules:rules(this.db),rewards:this.rewards,queue:this.queue.state()}}
  poll(since:unknown){
   if(typeof since!=='number'||!Number.isSafeInteger(since)||since< -1)throw Error('Invalid snapshot revision')
   const next=this.state(),last=this.lastSnapshot
@@ -88,12 +89,12 @@ export class AlertsService {
  async deviceLogin(){if(!publicClientId)throw Error('Publiczny Client ID PSSA nie został skonfigurowany');return this.login(publicClientId,'',true)}
  async login(clientId:string,secret:string,device=false){
   if(this.phase==='authorizing')throw Error('Autoryzacja już trwa')
-  this.generation++;const g=this.generation;this.live.reset();this.events.stop();this.rewards=[];this.phase='authorizing';this.detail='Dokończ logowanie w przeglądarce';this.deviceCode=''
+  this.generation++;const g=this.generation;this.live.reset();this.events.stop();this.rewards=[];this.lastAlert=undefined;this.phase='authorizing';this.detail='Dokończ logowanie w przeglądarce';this.deviceCode=''
   try{if(device)await this.auth.deviceLogin(clientId,code=>{if(g===this.generation)this.deviceCode=code});else await this.auth.login(clientId,secret);if(g!==this.generation||this.stopped)return;this.deviceCode='';this.phase='connecting';await this.connect()}
   catch{if(g===this.generation&&!this.stopped){this.phase='error';this.deviceCode='';this.detail=device?'Logowanie nie powiodło się. Spróbuj ponownie.':'Logowanie nie powiodło się. Sprawdź dane i redirect URI.'}throw Error('Logowanie Twitch nie powiodło się')}
  }
  async connect(){if(this.phase==='authorizing')throw Error('Autoryzacja trwa');this.events.stop();const g=++this.generation;this.phase='connecting';this.detail='Sprawdzanie sesji';try{await this.auth.ensure();if(this.stopped||g!==this.generation)return;this.events.start();void this.live.poll();void this.sync().catch(()=>{})}catch{if(g===this.generation&&!this.stopped){this.phase='error';this.detail='Nie można zweryfikować sesji Twitch'}throw Error('Nie można połączyć z Twitch')}}
- logout(){this.deviceCode='';this.generation++;this.live.reset();this.events.stop();this.auth.logout();this.rewards=[];this.phase='disconnected';this.detail=''}
+ logout(){this.lastAlert=undefined;this.deviceCode='';this.generation++;this.live.reset();this.events.stop();this.auth.logout();this.rewards=[];this.phase='disconnected';this.detail=''}
  async sync(){const id=this.auth.identity?.userId;if(!id)throw Error('Zaloguj Twitch');const g=this.generation
   const data=await this.auth.helix('channel_points/custom_rewards?broadcaster_id='+encodeURIComponent(id))
   if(this.stopped||g!==this.generation)throw Error('Sesja zmieniona')
@@ -148,5 +149,15 @@ export class AlertsService {
  reloadOverlay(){return this.overlay.reload()}
  queueCommand(command:unknown){return this.queue.command(command)}
  test(key:string){const rule=rules(this.db).find(x=>x.key===key)??defaultRule(key);const event=testEvent(rule,randomUUID());return this.queue.enqueue(event,rule,'test')?1:0}
- private dispatch(event:AlertEvent){if(this.stopped)return;try{const key=event.kind==='redemption'?'reward:'+event.rewardId:event.kind;const rule=rules(this.db).find(x=>x.key===key);if(rule){const category=rule.variants?.length?this.live.categoryId(): '',variant=pickVariant(rule.variants??[],event.count??0,event.months??0,category);this.queue.enqueue(event,variant?{...rule,scene:variant.scene,duration:variant.scene.duration/1000,variants:[]}:{...rule,variants:[]})}else if(event.kind==='redemption'&&event.rewardId)this.queue.enqueue(event,defaultRule(key,event.reward??key))}catch{this.detail='Błąd odczytu reguły alertu'}}
+ private dispatch(event:AlertEvent){
+  if(this.stopped)return
+  let outcome:"queued"|"filtered"|"error"="filtered"
+  try{
+   const key=event.kind==='redemption'?'reward:'+event.rewardId:event.kind
+   const rule=rules(this.db).find(x=>x.key===key)
+   if(rule){const category=rule.variants?.length?this.live.categoryId():'',variant=pickVariant(rule.variants??[],event.count??0,event.months??0,category);if(this.queue.enqueue(event,variant?{...rule,scene:variant.scene,duration:variant.scene.duration/1000,variants:[]}:{...rule,variants:[]}))outcome="queued"}
+   else if(event.kind==='redemption'&&event.rewardId){if(this.queue.enqueue(event,defaultRule(key,event.reward??key)))outcome="queued"}
+  }catch{this.detail='Błąd odczytu reguły alertu';outcome="error"}
+  this.lastAlert={at:Date.now(),kind:event.kind,outcome}
+ }
 }
