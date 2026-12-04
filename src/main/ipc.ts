@@ -1,4 +1,5 @@
 import {studioFonts} from './studio-fonts'
+import {closeBehavior,saveCloseBehavior} from './runtime/close-preferences'
 import {registerConfirmations} from './runtime/confirmation'
 import {installObsDock,obsDockStatus} from './obs/dock-install'
 import type {RuntimeService} from './runtime/service'
@@ -13,7 +14,7 @@ import { getCompact, setCompact, schemaVersion } from './database'
 import { getLayout, setLayout } from './database/layout'
 import { isTrustedDocument } from './security/ipc-policy'
 
-export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: string, version: string, alerts:AlertsService,obs:ObsService,agent:AgentBridge|undefined,runtime:RuntimeService,closeControls:{ready:()=>void;choose:(choice:'minimize'|'quit'|'back')=>void}): () => void {
+export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: string, version: string, alerts:AlertsService,obs:ObsService,agent:AgentBridge|undefined,runtime:RuntimeService,closeControls:{ready:()=>void;choose:(choice:'minimize'|'quit'|'back',remember:boolean)=>import('../shared/contracts').CloseBehavior}): () => void {
   function authorize(event: IpcMainInvokeEvent): void {
     const frame = event.senderFrame
     if (window.isDestroyed() || event.sender !== window.webContents ||
@@ -47,7 +48,9 @@ export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: s
   const handlers: [string,number,(...args:any[])=>unknown][] = [
    [IPC.confirmChoice,2,(id,response)=>confirmations.choose(id,response)],
    [IPC.closeReady,0,()=>{confirmations.ready();closeControls.ready()}],
-   [IPC.closeChoice,1,choice=>{if(choice!=='minimize'&&choice!=='quit'&&choice!=='back')throw Error('Invalid close choice');return closeControls.choose(choice)}],
+   [IPC.closeChoice,2,(choice,remember)=>{if((choice!=='minimize'&&choice!=='quit'&&choice!=='back')||typeof remember!=='boolean')throw Error('Invalid close choice');return closeControls.choose(choice,remember)}],
+   [IPC.closeBehavior,0,()=>closeBehavior(db)],
+   [IPC.setCloseBehavior,1,value=>saveCloseBehavior(db,value)],
    [IPC.obsDockStatus,0,()=>obsDockStatus()],
    [IPC.installObsDock,0,async()=>{const ok=await installObsDock(window);if(ok)runtime.clearDockUpdateReminder();return ok}],
    [IPC.updateDownload,3,(value,version,sha256)=>runtime.downloadUpdate(value,version,sha256)],

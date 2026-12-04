@@ -10,10 +10,13 @@ import type { AlertState, AlertRule, Reward } from './alerts'
 import type { LayoutPreferences } from './layout'
 
 export interface ConfirmRequest {id:string;title:string;message:string;detail:string;buttons:string[];cancelId:number;warning:boolean}
+export type CloseBehavior='ask'|'minimize'|'quit'
 export type CloseChoice='minimize'|'quit'|'back'
 export const IPC = {
   confirmRequest:'pssa:window:confirm-request',
   confirmChoice:'pssa:window:confirm-choice',
+  closeBehavior:'pssa:window:close-behavior',
+  setCloseBehavior:'pssa:window:set-close-behavior',
   closeReady:'pssa:window:close-ready',
   closeRequest:'pssa:window:close-request',
   closeChoice:'pssa:window:close-choice',
@@ -81,7 +84,9 @@ export interface PssaApi {
   confirmChoice(id:string,response:number):Promise<void>
   closeReady():Promise<void>
   onCloseRequest(callback:(canMinimize:boolean)=>void):()=>void
-  closeChoice(choice:CloseChoice):Promise<void>
+  closeChoice(choice:CloseChoice,remember:boolean):Promise<CloseBehavior>
+  closeBehavior():Promise<CloseBehavior>
+  setCloseBehavior(value:CloseBehavior):Promise<CloseBehavior>
   obsDockStatus():Promise<'missing'|'update'|'current'|'unavailable'>
   updateDownload(alsoDock:boolean,version:string,sha256:string):Promise<'cancelled'|'manual'|'launched'>
   updateDockReminder():Promise<boolean>

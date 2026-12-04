@@ -1,5 +1,6 @@
 import {SidebarNav} from './features/navigation'
 import {CloseDialog} from './features/close-dialog'
+import type {CloseBehavior} from '../../shared/contracts'
 import {ActionConfirmDialog} from './features/action-confirm-dialog'
 import type {ConfirmRequest} from '../../shared/contracts'
 import type {Navigation} from '../../shared/layout'
@@ -46,6 +47,9 @@ export function App() {
  const [notice,setNotice]=useState<{text:string;error:boolean}|null>(null)
  const [confirm,setConfirm]=useState(false)
  const [closeRequest,setCloseRequest]=useState<boolean|null>(null)
+ const [closeBehavior,setCloseBehavior]=useState<CloseBehavior>('ask')
+ useEffect(()=>{let active=true;void window.pssa.closeBehavior().then(v=>{if(active)setCloseBehavior(v)}).catch(()=>{});return()=>{active=false}},[])
+ async function changeCloseBehavior(value:CloseBehavior){try{setCloseBehavior(await window.pssa.setCloseBehavior(value))}catch{setNotice({text:'Nie udało się zapisać zachowania okna.',error:true})}}
  const [actionConfirm,setActionConfirm]=useState<ConfirmRequest|null>(null)
  useEffect(()=>{const close=window.pssa.onCloseRequest(setCloseRequest),confirm=window.pssa.onConfirmRequest(setActionConfirm);void window.pssa.closeReady().catch(()=>{});return()=>{close();confirm()}},[])
  const [query,setQuery]=useState('')
@@ -111,7 +115,7 @@ export function App() {
     <header className="page-header" data-tour="page-header"><div><p className="eyebrow">PSSA / WORKSPACE</p><h1>{item.label}</h1>{item.description&&<p>{item.description}</p>}</div>{item.id==='settings'&&<Button disabled={!ready||busy||dockBusy||dockStatus==='unavailable'} onClick={()=>void installDock()}>{dockBusy?'Instalowanie…':dockStatus==='update'?'Aktualizuj wtyczkę OBS':dockStatus==='current'?'Zainstaluj ponownie wtyczkę OBS':'Dodaj wtyczkę do OBS'}</Button>}</header>
     {updateAvailable&&<div className="update-banner" role="status"><Icon name="bolt"/><div><strong>Nowa wersja PSSA: {updateInfo?.version}</strong><small>Aktualizacja dostępna</small></div><Button variant="primary" onClick={()=>setUpdateOpen(true)}>Aktualizuj PSSA</Button><Button variant="ghost" aria-label="Przypomnij później" onClick={()=>setDismissedUpdate({version:updateInfo!.version,until:Date.now()+21600000})}><Icon name="close"/></Button></div>}
     {dockReminder&&dockStatus!=='current'&&<div className="update-banner"><Icon name="plug"/><div><strong>Zaktualizuj wtyczkę OBS</strong><small>Zamknij OBS i przejdź do ustawień.</small></div><Button onClick={()=>navigate('settings')}>Ustawienia</Button></div>}
-    <div className="page-body"><PageContent update={updateInfo} checkUpdate={checkUpdate} openUpdate={()=>setUpdateOpen(true)} runtime={runtime} saveRuntime={saveRuntime} live={live} obs={obs} agent={agent} alertState={alertState} item={item} status={status} layout={layout} busy={busy||!ready} onCompact={toggleCompact} onReset={()=>setConfirm(true)} onLayout={patch} onNavigation={navChange} editingMenu={editing} onEditMenu={editMenu} onIntegrations={()=>navigate('integrations')}/></div>
+    <div className="page-body"><PageContent closeBehavior={closeBehavior} onCloseBehavior={changeCloseBehavior} update={updateInfo} checkUpdate={checkUpdate} openUpdate={()=>setUpdateOpen(true)} runtime={runtime} saveRuntime={saveRuntime} live={live} obs={obs} agent={agent} alertState={alertState} item={item} status={status} layout={layout} busy={busy||!ready} onCompact={toggleCompact} onReset={()=>setConfirm(true)} onLayout={patch} onNavigation={navChange} editingMenu={editing} onEditMenu={editMenu} onIntegrations={()=>navigate('integrations')}/></div>
    </main>
    {inspector&&<><ResizeHandle label="Szerokość inspektora" value={layout.inspectorWidth} direction={-1} range={bounds.inspector} onChange={n=>patch({inspectorWidth:n},false)} onCommit={n=>patch({inspectorWidth:n})}/><aside className="inspector" aria-label="Inspektor"><header><h2>Inspektor</h2><Button variant="ghost" aria-label="Ukryj inspektor" disabled={!ready} onClick={()=>patch({inspectorOpen:false})}><Icon name="close" size={16}/></Button></header><Panel title="Połączenia"><div className="connection"><span>Twitch</span><Status tone={twitch?.phase==='connected'?'ready':'neutral'}>{twitch?.phase??'Offline'}</Status></div><div className="connection"><span>OBS Studio</span><Status tone={obs?.phase==='connected'?'ready':'neutral'}>{obs?.phase??'Offline'}</Status></div><div className="connection"><span>SQLite</span><Status tone={status?'ready':'warning'}>{status?'Gotowa':'Oczekiwanie'}</Status></div></Panel><Panel title="Kontekst modułu"><h3>{item.label}</h3>{item.description&&<p>{item.description}</p>}<small className="muted">{item.stage>2?'Implementacja w etapie '+item.stage:'Interfejs lokalny'}</small></Panel></aside></>}
   </div>
@@ -123,7 +127,7 @@ export function App() {
   {notice&&<div className={`toast ${notice.error?'toast-error':''}`} role={notice.error?'alert':'status'}><span>{notice.text}</span><Button variant="ghost" aria-label="Zamknij powiadomienie" onClick={()=>setNotice(null)}><Icon name="close" size={16}/></Button></div>}
   {ready&&runtime&&!runtime.onboarded&&<Onboarding runtime={runtime} save={saveRuntime} onIntegrations={()=>{navigate('integrations');if(twitch?.publicLogin&&!twitch.login&&twitch.phase!=='authorizing')void window.pssa.twitchDeviceLogin().catch(()=>{})}}/>}
   {actionConfirm&&<ActionConfirmDialog key={actionConfirm.id} request={actionConfirm} onClose={()=>setActionConfirm(v=>v?.id===actionConfirm.id?null:v)}/>}
-  {closeRequest!==null&&<CloseDialog theme={runtime?.theme??'pssa'} canMinimize={closeRequest} onClose={()=>setCloseRequest(null)}/>}
+  {closeRequest!==null&&<CloseDialog theme={runtime?.theme??'pssa'} canMinimize={closeRequest} onClose={behavior=>{setCloseBehavior(behavior);setCloseRequest(null)}}/>}
   {confirm&&<ConfirmDialog title="Przywrócić domyślny układ?" onClose={()=>setConfirm(false)} onConfirm={reset}>Zresetuje szerokość paneli, widoczność inspektora i układ menu. Nie zmieni statystyk ani ustawień alertów.</ConfirmDialog>}
  </div>
 }

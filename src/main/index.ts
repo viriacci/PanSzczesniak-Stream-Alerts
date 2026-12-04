@@ -25,6 +25,7 @@ import { readWindowState, writeWindowState } from './window-state'
 import {SCHEMA_VERSION,  openDatabase } from './database'
 import { registerIpc } from './ipc'
 import {IPC,type CloseChoice} from '../shared/contracts'
+import {closeBehavior,saveCloseBehavior,automaticClose} from './runtime/close-preferences'
 import {confirmInApp} from './runtime/confirmation'
 import { createLogger } from './logger'
 
@@ -119,12 +120,14 @@ async function start(): Promise<void> {
    w.webContents.on('render-process-gone',(_e,details)=>{if(details.reason==='clean-exit')return;log('renderer-gone');if(smoke)fail();else if(!cleaned&&window===w)dialog.showErrorBox(BRAND,'Interfejs uległ awarii. Uruchom aplikację ponownie.')})
    let closeReady=false,closePending=false
    const canMinimize=()=>!!tray||smoke
-   const chooseClose=(choice:CloseChoice)=>{
+   const chooseClose=(choice:CloseChoice,remember=false)=>{
     if(!closePending||cleaned||window!==w||w.isDestroyed())throw Error('No active close request')
     if(choice==='minimize'&&!canMinimize())throw Error('Zasobnik systemowy jest niedostępny.')
+    const behavior=remember&&choice!=='back'?saveCloseBehavior(activeDb,choice):closeBehavior(activeDb)
     closePending=false
     if(choice==='minimize'){backgrounded=true;modeGeneration++;w.hide()}
     if(choice==='quit')setImmediate(()=>{if(!cleaned)app.quit()})
+    return behavior
    }
    w.webContents.on('did-start-loading',()=>{closeReady=false;closePending=false})
    w.on('close',event=>{
@@ -133,6 +136,8 @@ async function start(): Promise<void> {
     event.preventDefault()
     if(closePending)return
     closePending=true
+    const automatic=automaticClose(closeBehavior(activeDb),canMinimize())
+    if(automatic){chooseClose(automatic);return}
     if(closeReady&&!w.webContents.isCrashed()){w.webContents.send(IPC.closeRequest,canMinimize());return}
     // Fallback when the renderer has not initialized or has crashed.
     const hide=canMinimize()
@@ -174,9 +179,12 @@ async function start(): Promise<void> {
    // Deliver the IPC response before destroying the renderer and its document.
    setTimeout(()=>{if(g===modeGeneration&&!cleaned)hibernate()},150)
   }
+  function trayImage(){const source=nativeImage.createFromPath(app.isPackaged?join(process.resourcesPath,'branding','pssa-card.png'):join(app.getAppPath(),'src','renderer','src','assets','pssa-card.png'));return source.isEmpty()?source:source.resize({height:24,quality:'best'})}
+  if(smoke&&trayImage().isEmpty())throw Error('Tray logo missing from application')
   if(!smoke){
    try{
-    const icon=nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGN8fMCDgRTARJLqUQ2jGoaUBgAQ3wILGYFI4wAAAABJRU5ErkJggg==')
+    const icon=trayImage()
+    if(icon.isEmpty())throw Error('PSSA tray logo missing')
     tray=new Tray(icon);tray.setToolTip(BRAND)
     tray.setContextMenu(Menu.buildFromTemplate([{label:'Otwórz PSSA',click:()=>reveal()},{label:'Zakończ PSSA',click:()=>app.quit()}]))
     tray.on('double-click',()=>reveal())
@@ -372,14 +380,16 @@ async function start(): Promise<void> {
     const confirmSmoke=confirmInApp(activeWindow,{type:'warning',title:'Test instalatora',message:'Uruchomić instalator?',detail:'SHA256 zgodne. Instalator niepodpisany.',buttons:['Anuluj','Zainstaluj'],cancelId:0})
     const confirmUi=await activeWindow.webContents.executeJavaScript(`(async()=>{for(let i=0;i<100;i++){const d=document.querySelector('.pssa-action-confirm[open]');if(d){if(!d.textContent.includes('SHA256 zgodne')||d.getBoundingClientRect().height>390)throw Error('Confirmation content or size');d.querySelector('[data-response="0"]').click();return true}await new Promise(r=>setTimeout(r,50))}throw Error('Confirmation UI timeout')})()`)
     if(!confirmUi||(await confirmSmoke).response!==0)throw Error('Confirmation cancel failed')
-    const chooseCloseInUi=async(label:string)=>{
+    const chooseCloseInUi=async(label:string,remember=false)=>{
      activeWindow.close()
-     const result=await activeWindow.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<100;i++){const v=f();if(v)return v;await new Promise(r=>setTimeout(r,50))}throw Error('Close dialog timeout')};const d=await wait(()=>document.querySelector('.pssa-close-dialog[open]'));const rect=d.getBoundingClientRect();if(rect.height>390||Math.abs(rect.top+rect.height/2-innerHeight/2)>3||Math.abs(rect.left+rect.width/2-innerWidth/2)>3)throw Error('Close dialog not compact and centered');const name=b=>(b.querySelector('strong')?.textContent??b.textContent).trim();if(!d.textContent.includes('Co chcesz zrobić?')||!['Minimalizuj','Zamknij PSSA','Wróć'].every(s=>[...d.querySelectorAll('button')].some(b=>name(b)===s)))throw Error('Close dialog choices missing');[...d.querySelectorAll('button')].find(b=>name(b)===${JSON.stringify(label)}).click();await wait(()=>!document.querySelector('.pssa-close-dialog[open]'));return true})()`)
+     const result=await activeWindow.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<100;i++){const v=f();if(v)return v;await new Promise(r=>setTimeout(r,50))}throw Error('Close dialog timeout')};const d=await wait(()=>document.querySelector('.pssa-close-dialog[open]'));const rect=d.getBoundingClientRect();if(rect.height>390||Math.abs(rect.top+rect.height/2-innerHeight/2)>3||Math.abs(rect.left+rect.width/2-innerWidth/2)>3)throw Error('Close dialog not compact and centered');const name=b=>(b.querySelector('strong')?.textContent??b.textContent).trim();if(!d.textContent.includes('Co chcesz zrobić?')||!['Minimalizuj','Zamknij PSSA','Wróć'].every(s=>[...d.querySelectorAll('button')].some(b=>name(b)===s)))throw Error('Close dialog choices missing');if(${JSON.stringify(remember)})d.querySelector('input[type=checkbox]').click();await new Promise(r=>setTimeout(r,40));[...d.querySelectorAll('button')].find(b=>name(b)===${JSON.stringify(label)}).click();await wait(()=>!document.querySelector('.pssa-close-dialog[open]'));return true})()`)
      if(!result)throw Error('Close dialog action failed')
     }
-    await chooseCloseInUi('Wróć');if(activeWindow.isDestroyed()||backgrounded||window!==activeWindow)throw Error('Cancel close did not preserve window')
-    await chooseCloseInUi('Minimalizuj');if(activeWindow.isDestroyed()||!backgrounded||window!==activeWindow||activeWindow.isVisible())throw Error('Tray hide did not preserve window')
+    await chooseCloseInUi('Wróć',true);if(closeBehavior(activeDb)!=='ask')throw Error('Back stored preference');if(activeWindow.isDestroyed()||backgrounded||window!==activeWindow)throw Error('Cancel close did not preserve window')
+    await chooseCloseInUi('Minimalizuj',true);if(closeBehavior(activeDb)!=='minimize')throw Error('Remember choice failed');if(activeWindow.isDestroyed()||!backgrounded||window!==activeWindow||activeWindow.isVisible())throw Error('Tray hide did not preserve window')
     await showWindow(false);if(backgrounded||window!==activeWindow)throw Error('Tray restore did not reuse window')
+    activeWindow.close();if(!backgrounded||activeWindow.isDestroyed())throw Error('Remembered close behavior failed');await showWindow(false)
+    const resetClose=await activeWindow.webContents.executeJavaScript(`(async()=>{document.querySelector('.sidebar-bottom [aria-label="Ustawienia"]').click();for(let i=0;i<100;i++){const select=document.querySelector('[aria-label="Zamykanie okna"]');if(select){if(select.value!=='minimize')throw Error('Saved close setting not displayed');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'ask');select.dispatchEvent(new Event('change',{bubbles:true}));for(let j=0;j<100;j++){if(await window.pssa.closeBehavior()==='ask')return true;await new Promise(r=>setTimeout(r,30))}}await new Promise(r=>setTimeout(r,50))}return false})()`);if(!resetClose)throw Error('Reset close preference failed')
     hibernate();if(window||!activeWindow.isDestroyed())throw Error('Background did not release window')
     if(!dockDescriptor)throw Error('Dock descriptor unavailable');
     const descriptor=dockDescriptor;
