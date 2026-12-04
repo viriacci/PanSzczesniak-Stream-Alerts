@@ -36,5 +36,10 @@ export function applyTemplateScene(template:Scene,destination:Scene,rule:AlertRu
  const source=template.layers.find(l=>l.kind==='text'&&l.text.includes('{alert}'))??template.layers.find(l=>l.kind==='text')
  if(!source)return template
  const text=target?.text??'{alert}',reward=rule.key.startsWith('reward:')
- return {...template,layers:template.layers.map(l=>l.id===source.id?{...l,text,accentAfter:reward?' odbiera ':undefined,accentVariable:reward?l.accentVariable:undefined}:l)}
+ return {...template,layers:template.layers.map(l=>{
+  if(l.id!==source.id)return l
+  const {accentAfter,accentVariable,...style}=l
+  // Optional properties must be absent, rather than undefined, in the persisted scene.
+  return {...style,text,...(reward?{accentAfter:' odbiera ',...(accentVariable===undefined?{}:{accentVariable})}:{})}
+ })}
 }

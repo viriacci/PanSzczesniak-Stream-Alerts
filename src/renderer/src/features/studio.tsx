@@ -43,7 +43,7 @@ function StudioEditor({rule,base,profile,choices,onChoose}:{rule:AlertRule;base:
  const [scene,setScene]=useState<Scene>(()=>drafts.get(draftKey)??sceneForRule(rule)),[selected,setPrimarySelected]=useState(()=> (drafts.get(draftKey)??sceneForRule(rule)).layers.at(-1)?.id??''),[snapOn,setSnap]=useState(true),[guides,setGuides]=useState(true),[playing,setPlaying]=useState(false),[editMode,setEditMode]=useState(true),[time,setTime]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[dirty,setDirty]=useState(()=>drafts.has(draftKey))
  const [multi,setMulti]=useState<string[]>([]),[pickerRequest,setPickerRequest]=useState<{id:string;serial:number}>({id:'',serial:0}),[fileHover,setFileHover]=useState(false)
  const fileBusy=useRef(false),anchor=useRef('')
- const selectedIds=multi.includes(selected)?multi.filter(id=>scene.layers.some(l=>l.id===id)):selected?[selected]:[]
+ const selectedIds=(multi.includes(selected)?multi:selected?[selected]:[]).filter(id=>scene.layers.some(l=>l.id===id))
  function setSelected(id:string){setPrimarySelected(id);setMulti([]);anchor.current=id;setPickerRequest(v=>({...v,id:''}))}
  function selectLayer(l:Layer,e:{ctrlKey:boolean;shiftKey:boolean}){
   if(e.shiftKey&&anchor.current){const ids=[...current.current.layers].reverse().map(x=>x.id),a=ids.indexOf(anchor.current),b=ids.indexOf(l.id);if(a>=0&&b>=0){setMulti(ids.slice(Math.min(a,b),Math.max(a,b)+1));setPrimarySelected(l.id);return}}

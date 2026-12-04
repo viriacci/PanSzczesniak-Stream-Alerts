@@ -20,7 +20,7 @@ export function MediaLibraryPicker({assets,base,value,kind,disabled,onChange,onI
  const lastSignal=useRef<number|undefined>(undefined),labels=mediaLabels[kind],list=(local??assets).filter(a=>a.kind===kind&&!a.missing),current=list.find(a=>a.id===value)
  const shown=list.filter(a=>[a.name,a.folder,...a.tags].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
  const begin=()=>{setLocal(null);setSelected(value);setQuery('');setLimit(24);setError('');setOpen(true)}
- useEffect(()=>{if(openSignal&&lastSignal.current!==openSignal&&!disabled)begin();lastSignal.current=openSignal},[openSignal,disabled])
+ useEffect(()=>{if(!openSignal){lastSignal.current=undefined;return}if(lastSignal.current!==openSignal&&!disabled){lastSignal.current=openSignal;begin()}},[openSignal,disabled])
  const close=()=>{if(!importing)setOpen(false)}
  const choose=(id:string)=>{if(importing)return;setOpen(false);onChange(id)}
  const importFile=async()=>{setImporting(true);setError('');try{const id=await window.pssa.chooseMedia(kind);if(id){const state=await window.pssa.libraryState();setLocal(state.assets);onImport?.(state.assets);setSelected(id);setQuery('');setLimit(24)}}catch{setError('Nie udało się dodać pliku.')}finally{setImporting(false)}}
