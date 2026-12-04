@@ -4,7 +4,7 @@ import {defaultRule,renderText,testEvent,eventVariables,alertVariableHints,type 
 import {animations,layerKinds,makeLayer,parseScene,resizeDuration,snap,sampleLayer,geometryKeys,resizeCorner,resizeEdge,stampKeyframe,fitMediaSize,retimeLayer,type Crop,type Keyframe,type Geometry,type Scene,type Layer,type LayerKind} from '../../../shared/scene'
 import {sceneForRule,titleStyle,applyTemplateScene} from '../../../shared/scene-legacy'
 import {createScenePlayer} from '../../../shared/scene-player'
-import {fitLayerDuration} from '../../../shared/media-duration'
+import {fitLayerDuration,replaceLayerMedia} from '../../../shared/media-duration'
 import {mediaMetadata} from './media-metadata'
 import type {MediaKind} from '../../../shared/library'
 import {Icon,type IconName} from '../components/icons'
@@ -127,9 +127,7 @@ function StudioEditor({rule,base,profile,choices,onChoose}:{rule:AlertRule;base:
  async function applyMedia(id:string,kind:MediaKind,asset:string){
   const meta=await mediaMetadata(base,asset,kind),sc=current.current,target=sc.layers.find(l=>l.id===id)
   if(!target||target.locked)return
-  const size=!target.asset&&meta.w&&meta.h?fitMediaSize(meta.w,meta.h,sc.width,sc.height):{}
-  const updated={...sc,layers:sc.layers.map(l=>l.id===id?{...l,asset,...size,...(Object.keys(size).length&&l.keyframes?{keyframes:l.keyframes.map(k=>({...k,...size}))}:{})}:l)}
-  change(fitLayerDuration(updated,id,meta.duration))
+  change(replaceLayerMedia(sc,id,asset,meta))
   if(meta.duration&&meta.duration+target.start>120000)setNotice('Plik przekracza maksymalny czas sceny (120 s).')
  }
  async function dropMedia(e:ReactDragEvent<HTMLDivElement>){

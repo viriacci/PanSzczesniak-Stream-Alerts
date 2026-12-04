@@ -1,8 +1,9 @@
-import {fitLayerDuration} from './media-duration.ts'
-import {makeLayer,type Scene,type Layer,type Animation} from './scene.ts'
+import {fitLayerDuration,replaceLayerMedia} from './media-duration.ts'
+import {makeLayer,parseScene,type Scene,type Layer,type Animation} from './scene.ts'
 import {normalizeLayout,validMedia,type AlertRule} from './alerts.ts'
 export function titleStyle(layer:Layer,reward:boolean):Layer{
- return {...layer,accentVariable:undefined,font:'Segoe UI',fontSize:64,fontWeight:700,color:'#ffffff',shadow:true,backgroundOpacity:0,borderWidth:0,borderStyle:'none',accentColor:reward?'#e3c048':undefined,accentAfter:reward?' odbiera ':undefined}
+ const {accentVariable,accentAfter,accentColor,...base}=layer
+ return {...base,font:'Segoe UI',fontSize:64,fontWeight:700,color:'#ffffff',shadow:true,backgroundOpacity:0,borderWidth:0,borderStyle:'none',...(reward?{accentColor:'#e3c048',accentAfter:' odbiera '}:{})}
 }
 export function sceneForRule(rule:AlertRule):Scene{
  if(rule.scene)return rule.scene
@@ -22,7 +23,7 @@ export function assignRuleMedia(rule:AlertRule,kind:'image'|'audio',asset:string
  if(!validMedia(asset)||asset&&!(kind==='image'?/\.(png|jpg|jpeg|gif|webp)$/i:/\.(mp3|wav|ogg|m4a)$/i).test(asset))throw Error('Invalid media')
  if(!rule.scene)return {...rule,[kind]:asset,duration:Math.min(120,Math.max(rule.duration,mediaMs&&Number.isFinite(mediaMs)?Math.ceil(mediaMs)/1000:0))}
  const scene=rule.scene,layer=scene.layers.find(l=>l.kind===kind&&!l.locked)
- if(layer){const next=fitLayerDuration({...scene,layers:scene.layers.map(l=>l.id===layer.id?{...l,asset}:l)},layer.id,mediaMs);return {...rule,scene:next,duration:next.duration/1000}}
+ if(layer){const next=replaceLayerMedia(scene,layer.id,asset,{duration:mediaMs,w:0,h:0});return {...rule,scene:next,duration:next.duration/1000}}
  if(!asset)return rule
  if(scene.layers.some(l=>l.kind===kind)||scene.layers.length>=32)throw Error('Warstwa zablokowana lub osiągnięto limit warstw.')
  let id='quick-'+kind;for(let i=1;scene.layers.some(l=>l.id===id);i++)id='quick-'+kind+'-'+i
@@ -34,12 +35,12 @@ export function assignRuleMedia(rule:AlertRule,kind:'image'|'audio',asset:string
 export function applyTemplateScene(template:Scene,destination:Scene,rule:AlertRule):Scene{
  const target=destination.layers.find(l=>l.kind==='text'&&l.text.includes('{alert}'))??destination.layers.find(l=>l.kind==='text')
  const source=template.layers.find(l=>l.kind==='text'&&l.text.includes('{alert}'))??template.layers.find(l=>l.kind==='text')
- if(!source)return template
+ if(!source)return parseScene(template)
  const text=target?.text??'{alert}',reward=rule.key.startsWith('reward:')
- return {...template,layers:template.layers.map(l=>{
+ return parseScene({...template,layers:template.layers.map(l=>{
   if(l.id!==source.id)return l
   const {accentAfter,accentVariable,...style}=l
-  // Optional properties must be absent, rather than undefined, in the persisted scene.
-  return {...style,text,...(reward?{accentAfter:' odbiera ',...(accentVariable===undefined?{}:{accentVariable})}:{})}
- })}
+  const semantic=target?.accentVariable?{accentVariable:target.accentVariable}:target?.accentAfter?{accentAfter:target.accentAfter}:reward?{accentAfter:' odbiera '}:{}
+  return {...style,text,...semantic}
+ })})
 }
