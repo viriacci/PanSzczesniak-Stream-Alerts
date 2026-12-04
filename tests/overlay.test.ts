@@ -65,7 +65,7 @@ test('GIF replay URLs preserve media validation and authorization',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pssa-gif-replay-')),overlay=new Overlay(root,0),gif='a'.repeat(64)+'.gif',png='b'.repeat(64)+'.png'
  try{
   await writeFile(join(root,gif),'GIF89a');await writeFile(join(root,png),'PNG');await overlay.start()
-  const url=overlay.url+'media/',res=await fetch(url+gif+'?gifReplay=abc123-1');assert.equal(res.status,200);assert.equal(res.headers.get('content-type'),'image/gif');assert.equal(await res.text(),'GIF89a')
+  const url=overlay.url+'media/',res=await fetch(url+gif+'?gifReplay=abc123-1');assert.equal(res.status,200);assert.equal(res.headers.get('content-type'),'image/gif');assert.equal(res.headers.get('cache-control'),'no-store');assert.equal(await res.text(),'GIF89a')
   for(const path of [gif+'?gifReplay=../x',gif+'?other=1',png+'?gifReplay=abc123-1']){const bad=await fetch(url+path);assert.equal(bad.status,404);await bad.text()}
   const denied=await fetch(new URL('/media/'+gif+'?gifReplay=abc123-1',overlay.url));assert.equal(denied.status,404);await denied.text()
  }finally{overlay.stop();await rm(root,{recursive:true,force:true})}

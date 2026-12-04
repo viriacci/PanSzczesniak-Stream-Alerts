@@ -139,7 +139,7 @@ test('GIF layers restart on replay and activation without reloading static image
   const [a,b,c]=root.children[0]!.children.map(l=>l.children[0]!)
   assert.deepEqual(a!.sources,[base+gif]);player.paint(0,false,true);player.paint(0,true)
   assert.equal(a!.sources.length,1);assert.equal(b!.sources.length,2)
-  player.paint(1000,true);const first=a!.sources.at(-1)!;assert.match(first,/\\?gifReplay=/);assert.notEqual(first,b!.sources.at(-1))
+  player.paint(1000,true);const first=a!.sources.at(-1)!;assert.ok(first.startsWith(base+gif+'?gifReplay='));assert.notEqual(first,b!.sources.at(-1))
   player.paint(1050,true);player.paint(2000,true);assert.equal(a!.sources.length,2)
   player.paint(5000,false);player.paint(0,false);player.paint(0,true);player.paint(1000,true)
   assert.equal(a!.sources.length,3);assert.notEqual(a!.sources.at(-1),first)
