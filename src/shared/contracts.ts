@@ -9,7 +9,18 @@ import type { QueueCommand, QueueState } from './queue'
 import type { AlertState, AlertRule, Reward } from './alerts'
 import type { LayoutPreferences } from './layout'
 
+export interface ConfirmRequest {id:string;title:string;message:string;detail:string;buttons:string[];cancelId:number;warning:boolean}
+export interface DroppedMedia {id:string;name:string;kind:'image'|'audio'|'video'}
+export type CloseBehavior='ask'|'minimize'|'quit'
+export type CloseChoice='minimize'|'quit'|'back'
 export const IPC = {
+  confirmRequest:'pssa:window:confirm-request',
+  confirmChoice:'pssa:window:confirm-choice',
+  closeBehavior:'pssa:window:close-behavior',
+  setCloseBehavior:'pssa:window:set-close-behavior',
+  closeReady:'pssa:window:close-ready',
+  closeRequest:'pssa:window:close-request',
+  closeChoice:'pssa:window:close-choice',
   obsDockStatus:'pssa:obs:dock-status',
   updateDownload:'pssa:update:download',
   updateDockReminder:'pssa:update:dock-reminder',
@@ -54,6 +65,8 @@ export const IPC = {
   saveScene:'pssa:scene:save',
   saveAlert: 'pssa:alerts:save',
   chooseMedia: 'pssa:alerts:media',
+  importDroppedMedia:'pssa:alerts:drop-media',
+  gifDuration:'pssa:alerts:gif-duration',
   importLegacy: 'pssa:alerts:import',
   testAlert: 'pssa:alerts:test',
   status: 'pssa:system:status',
@@ -70,6 +83,13 @@ export interface SystemStatus {
 }
 
 export interface PssaApi {
+  onConfirmRequest(callback:(request:ConfirmRequest)=>void):()=>void
+  confirmChoice(id:string,response:number):Promise<void>
+  closeReady():Promise<void>
+  onCloseRequest(callback:(canMinimize:boolean)=>void):()=>void
+  closeChoice(choice:CloseChoice,remember:boolean):Promise<CloseBehavior>
+  closeBehavior():Promise<CloseBehavior>
+  setCloseBehavior(value:CloseBehavior):Promise<CloseBehavior>
   obsDockStatus():Promise<'missing'|'update'|'current'|'unavailable'>
   updateDownload(alsoDock:boolean,version:string,sha256:string):Promise<'cancelled'|'manual'|'launched'>
   updateDockReminder():Promise<boolean>
@@ -114,6 +134,8 @@ export interface PssaApi {
   saveScene(key:string,scene:Scene,title:string,profile:string):Promise<AlertRule>
   saveAlert(rule:AlertRule,profile:string): Promise<AlertRule>
   chooseMedia(kind:'image'|'audio'|'video'): Promise<string|null>
+  importDroppedMedia(file:File):Promise<DroppedMedia>
+  gifDuration(id:string):Promise<number|null>
   importLegacy(): Promise<{count:number;warnings:string[]}|null>
   testAlert(key:string): Promise<number>
   getLayout(): Promise<LayoutPreferences>

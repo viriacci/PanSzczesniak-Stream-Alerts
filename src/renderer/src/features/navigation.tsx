@@ -8,7 +8,7 @@ const label=(id:PageId)=>allPages.find(p=>p.id===id)!
 type Position='before'|'after'|'inside'
 export function SidebarNav({navigation,onChange,collapsed,query,active,ready,navigate,editing}:{collapsed:boolean;query:string;active:PageId;ready:boolean;navigate:(p:PageId)=>void;editing:boolean}&Common){
  const source=useRef(''),[drag,setDrag]=useState(''),[hover,setHover]=useState('')
- const q=query.trim().toLocaleLowerCase('pl'),canDrag=ready&&!collapsed&&!q
+ const q=collapsed?'':query.trim().toLocaleLowerCase('pl'),canDrag=ready&&!collapsed&&!q
  const shown=(n:NavNode):boolean=>n.kind==='page'?n.id!=='settings'&&(editing||!navigation.hidden.includes(n.id))&&(!q||label(n.id).label.toLocaleLowerCase('pl').includes(q)):!q||n.children.some(shown)
  const begin=(e:DragEvent,id:string)=>{if(!canDrag){e.preventDefault();return}e.stopPropagation();source.current=id;e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';setDrag(id)}
  const stop=()=>{source.current='';setDrag('');setHover('')}
@@ -19,8 +19,8 @@ export function SidebarNav({navigation,onChange,collapsed,query,active,ready,nav
  function render(n:NavNode,depth:number){
   if(!shown(n))return null
   if(n.kind==='page'){const p=label(n.id);return <div key={n.id}><button data-nav-id={n.id} draggable={canDrag} onDragStart={e=>begin(e,n.id)} onDragEnd={stop} {...target(n.id,false)} type="button" disabled={!ready} className={'nav-link '+(p.id===active?'active ':'')+(navigation.hidden.includes(n.id)?'nav-hidden':'')+highlight(n.id)} aria-current={p.id===active?'page':undefined} title={p.label} onClick={()=>navigate(p.id)}><Icon name={p.icon}/>{!collapsed&&<><span>{p.label}</span><span className="nav-grip" aria-hidden="true">⠿</span></>}</button></div>}
-  const open=editing||!!q||!n.collapsed
-  return <div className={'nav-group '+(depth?'nav-subgroup':'')} key={n.id}>{!collapsed&&<button data-nav-id={n.id} className={'nav-category'+highlight(n.id)} draggable={canDrag} onDragStart={e=>begin(e,n.id)} onDragEnd={stop} {...target(n.id,true)} aria-expanded={open} onClick={()=>onChange({...navigation,nodes:mapNodes(navigation.nodes,n.id,x=>x.kind==='group'?{...x,collapsed:!x.collapsed}:x)})}><span>{n.name}</span><span className="nav-grip" aria-hidden="true">⠿</span><span className={open?'nav-arrow open':'nav-arrow'}><Icon name="chevron" size={12}/></span></button>}{(open||collapsed)&&<div className={depth?'nav-nested':''}>{n.children.map(x=>render(x,depth+1))}</div>}</div>
+  const open=(!collapsed&&(editing||!!q))||!n.collapsed
+  return <div className={'nav-group '+(depth?'nav-subgroup':'')} key={n.id}>{!collapsed&&<button data-nav-id={n.id} className={'nav-category'+highlight(n.id)} draggable={canDrag} onDragStart={e=>begin(e,n.id)} onDragEnd={stop} {...target(n.id,true)} aria-expanded={open} onClick={()=>onChange({...navigation,nodes:mapNodes(navigation.nodes,n.id,x=>x.kind==='group'?{...x,collapsed:!x.collapsed}:x)})}><span>{n.name}</span><span className="nav-grip" aria-hidden="true">⠿</span><span className={open?'nav-arrow open':'nav-arrow'}><Icon name="chevron" size={12}/></span></button>}{open&&<div className={depth?'nav-nested':''}>{n.children.map(x=>render(x,depth+1))}</div>}</div>
  }
  return <nav className={drag?'nav-dragging':''}>{navigation.nodes.map(n=>render(n,0))}{drag&&<div className="nav-root-drop" onDragOver={e=>{if(source.current){e.preventDefault();setHover('root')}}} onDrop={e=>drop(e,null,'after')}>Upuść na głównym poziomie</div>}{!navigation.nodes.some(shown)&&<p className="nav-empty">Brak zakładek</p>}</nav>
 }

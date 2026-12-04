@@ -1,3 +1,4 @@
+import {sceneForRule,applyTemplateScene} from '../src/shared/scene-legacy.ts'
 import {assertActiveProfile} from '../src/main/library/store.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -52,7 +53,7 @@ test('templates and variants copy scenes, preserve alert settings and validate w
   libraryAction(db,{type:'template-create',key:'raid',name:'Gold'})
   const id=config(db).templates[0]!.id
   libraryAction(db,{type:'template-apply',id,key:'follow'})
-  assert.deepEqual(rules(db).find(r=>r.key==='follow')?.scene,scene)
+  assert.deepEqual(rules(db).find(r=>r.key==='follow')?.scene,applyTemplateScene(scene,sceneForRule(defaultRule('follow')),defaultRule('follow')))
   const command={type:'variant-save',key:'raid',name:'Large raid',templateId:id,weight:3,minCount:50,maxCount:null,minMonths:0,categoryId:'123'}
   assert.throws(()=>libraryAction(db,{...command,weight:0}))
   libraryAction(db,command)

@@ -7,6 +7,8 @@ import assert from 'node:assert/strict'
 
 if(process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true')throw Error('Run only on disposable Windows CI')
 const exe=resolve(process.argv[2])
+const expectedVersion=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version
+assert.match(expectedVersion,/^\d+\.\d+\.\d+(?:-(?:beta|rc|dev)\.\d+)?$/)
 const descriptor=join(process.env.APPDATA,'PSSA 2 Dev','obs-dock.json')
 async function read(){try{return JSON.parse(await readFile(descriptor,'utf8'))}catch{return null}}
 function send(d,command,value){
@@ -22,19 +24,21 @@ async function until(fn,label,ms=35000){
  while(Date.now()<end){try{const result=await fn();if(result)return result}catch{}await delay(250)}
  throw Error(label+' timeout')
 }
-async function ready(oldToken){
- return until(async()=>{const d=await read();if(!d||d.token===oldToken||d.exe.toLowerCase()!==exe.toLowerCase())return null;const reply=await send(d,'status');return reply.ok&&reply.state.version==='2.0.4'?d:null},'new instance')
+async function ready(oldToken,label){
+ const result=await until(async()=>{const d=await read();if(!d||d.token===oldToken||d.exe.toLowerCase()!==exe.toLowerCase())return null;const reply=await send(d,'status');return reply.ok?{descriptor:d,version:reply.state?.version}:null},label)
+ assert.equal(result.version,expectedVersion,label+' returned unexpected app version')
+ return result.descriptor
 }
 function alive(pid){try{process.kill(pid,0);return true}catch{return false}}
 const old=await read()
 const child=spawn(exe,['--pssa-background'],{windowsHide:true,stdio:'ignore'})
 let current
 try{
- current=await ready(old?.token);const first=current
+ current=await ready(old?.token,'initial instance');const first=current
  assert.equal(first.pid,child.pid)
  const before=await send(first,'volume',47);assert.equal(before.state.volume,47)
  assert.equal((await send(first,'restart')).ok,true)
- current=await ready(first.token)
+ current=await ready(first.token,'restarted instance')
  assert.notEqual(current.pid,first.pid);assert.notEqual(current.token,first.token)
  await until(()=>!alive(first.pid),'old process exit')
  const status=await send(current,'status');assert.equal(status.state.volume,47);assert.equal(status.state.overlayUrl,before.state.overlayUrl);assert.ok(status.state.overlayUrl)

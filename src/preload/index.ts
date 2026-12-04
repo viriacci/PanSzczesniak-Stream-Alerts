@@ -1,7 +1,14 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import { IPC, type PssaApi } from '../shared/contracts'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { IPC, type PssaApi, type ConfirmRequest } from '../shared/contracts'
 
 const api: PssaApi = {
+  onConfirmRequest:callback=>{const listener=(_event:unknown,value:ConfirmRequest)=>callback(value);ipcRenderer.on(IPC.confirmRequest,listener);return()=>{ipcRenderer.removeListener(IPC.confirmRequest,listener)}},
+  confirmChoice:(id,response)=>ipcRenderer.invoke(IPC.confirmChoice,id,response),
+  closeReady:()=>ipcRenderer.invoke(IPC.closeReady),
+  onCloseRequest:callback=>{const listener=(_event:unknown,value:unknown)=>{if(typeof value==='boolean')callback(value)};ipcRenderer.on(IPC.closeRequest,listener);return()=>{ipcRenderer.removeListener(IPC.closeRequest,listener)}},
+  closeChoice:(choice,remember)=>ipcRenderer.invoke(IPC.closeChoice,choice,remember),
+  closeBehavior:()=>ipcRenderer.invoke(IPC.closeBehavior),
+  setCloseBehavior:value=>ipcRenderer.invoke(IPC.setCloseBehavior,value),
   obsDockStatus:()=>ipcRenderer.invoke(IPC.obsDockStatus),
   updateDownload:(alsoDock,version,sha256)=>ipcRenderer.invoke(IPC.updateDownload,alsoDock,version,sha256),
   updateDockReminder:()=>ipcRenderer.invoke(IPC.updateDockReminder),
@@ -46,6 +53,8 @@ const api: PssaApi = {
   saveScene:(key,scene,title,profile)=>ipcRenderer.invoke(IPC.saveScene,key,scene,title,profile),
   saveAlert:(rule,profile)=>ipcRenderer.invoke(IPC.saveAlert,rule,profile),
   chooseMedia:kind=>ipcRenderer.invoke(IPC.chooseMedia,kind),
+  importDroppedMedia:file=>{const path=webUtils.getPathForFile(file);if(!path)return Promise.reject(Error('Wybierz rzeczywisty plik z dysku.'));return ipcRenderer.invoke(IPC.importDroppedMedia,path)},
+  gifDuration:id=>ipcRenderer.invoke(IPC.gifDuration,id),
   importLegacy:()=>ipcRenderer.invoke(IPC.importLegacy),
   testAlert:key=>ipcRenderer.invoke(IPC.testAlert,key),
   getLayout: () => ipcRenderer.invoke(IPC.getLayout),

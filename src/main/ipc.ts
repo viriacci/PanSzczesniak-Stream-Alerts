@@ -1,4 +1,6 @@
 import {studioFonts} from './studio-fonts'
+import {closeBehavior,saveCloseBehavior} from './runtime/close-preferences'
+import {registerConfirmations} from './runtime/confirmation'
 import {installObsDock,obsDockStatus} from './obs/dock-install'
 import type {RuntimeService} from './runtime/service'
 import type { ObsService } from './obs/service'
@@ -12,7 +14,7 @@ import { getCompact, setCompact, schemaVersion } from './database'
 import { getLayout, setLayout } from './database/layout'
 import { isTrustedDocument } from './security/ipc-policy'
 
-export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: string, version: string, alerts:AlertsService,obs:ObsService,agent:AgentBridge|undefined,runtime:RuntimeService): () => void {
+export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: string, version: string, alerts:AlertsService,obs:ObsService,agent:AgentBridge|undefined,runtime:RuntimeService,closeControls:{ready:()=>void;choose:(choice:'minimize'|'quit'|'back',remember:boolean)=>import('../shared/contracts').CloseBehavior}): () => void {
   function authorize(event: IpcMainInvokeEvent): void {
     const frame = event.senderFrame
     if (window.isDestroyed() || event.sender !== window.webContents ||
@@ -42,7 +44,13 @@ export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: s
     if (args.length !== 1) throw new Error('Expected one argument')
     return setLayout(db, args[0])
   })
+  const confirmations=registerConfirmations(window)
   const handlers: [string,number,(...args:any[])=>unknown][] = [
+   [IPC.confirmChoice,2,(id,response)=>confirmations.choose(id,response)],
+   [IPC.closeReady,0,()=>{confirmations.ready();closeControls.ready()}],
+   [IPC.closeChoice,2,(choice,remember)=>{if((choice!=='minimize'&&choice!=='quit'&&choice!=='back')||typeof remember!=='boolean')throw Error('Invalid close choice');return closeControls.choose(choice,remember)}],
+   [IPC.closeBehavior,0,()=>closeBehavior(db)],
+   [IPC.setCloseBehavior,1,value=>saveCloseBehavior(db,value)],
    [IPC.obsDockStatus,0,()=>obsDockStatus()],
    [IPC.installObsDock,0,async()=>{const ok=await installObsDock(window);if(ok)runtime.clearDockUpdateReminder();return ok}],
    [IPC.updateDownload,3,(value,version,sha256)=>runtime.downloadUpdate(value,version,sha256)],
@@ -86,14 +94,17 @@ export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: s
    [IPC.syncRewards,0,()=>alerts.sync()],
    [IPC.saveAlert,2,(rule,profile)=>alerts.save(rule,profile)],
    [IPC.saveScene,4,(key,scene,title,profile)=>alerts.saveScene(key,scene,title,profile)],
+   [IPC.importDroppedMedia,1,path=>alerts.importDroppedMedia(path)],
+   [IPC.gifDuration,1,id=>alerts.gifDuration(id)],
    [IPC.chooseMedia,1,kind=>{if(kind!=='image'&&kind!=='audio'&&kind!=='video')throw Error('Invalid media kind');return alerts.choose(kind)}],
    [IPC.importLegacy,0,()=>alerts.import()],
    [IPC.testAlert,1,key=>{if(typeof key!=='string'||!validKey(key))throw Error('Invalid alert');return alerts.test(key)}]
   ]
-  const dialogs=new Set<string>([IPC.installObsDock,IPC.updateDownload,IPC.measurementStart,IPC.measurementExport,IPC.crashExport,IPC.backupCreate,IPC.backupRestore,IPC.diagnosticsExport,IPC.analyticsImport,IPC.analyticsExport,IPC.chooseMedia,IPC.importLegacy])
+  const dialogs=new Set<string>([IPC.installObsDock,IPC.updateDownload,IPC.measurementStart,IPC.measurementExport,IPC.crashExport,IPC.backupCreate,IPC.backupRestore,IPC.diagnosticsExport,IPC.analyticsImport,IPC.analyticsExport,IPC.chooseMedia,IPC.importDroppedMedia,IPC.importLegacy])
   let dialogOpen=false
   for(const [channel,count,handler] of handlers)ipcMain.handle(channel,async(event,...args:unknown[])=>{authorize(event);if(args.length!==count)throw Error('Invalid arguments');if(!dialogs.has(channel))return handler(...args);if(dialogOpen)throw Error('Another file operation is active');dialogOpen=true;try{return await handler(...args)}finally{dialogOpen=false}})
   return () => {
+    confirmations.dispose()
     for(const [channel] of handlers)ipcMain.removeHandler(channel)
     ipcMain.removeHandler(IPC.getLayout)
     ipcMain.removeHandler(IPC.setLayout)

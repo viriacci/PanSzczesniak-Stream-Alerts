@@ -1,4 +1,5 @@
 import {GpuSampler} from './gpu'
+import {confirmInApp} from './confirmation'
 import {Measurement} from './measurement'
 import {makeSampler} from './counters'
 import {CrashLog} from './crashes'
@@ -38,7 +39,7 @@ export class RuntimeService{
  private checkedAt=0
  private downloading=false
  private timer?:ReturnType<typeof setInterval>
- constructor(private db:DatabaseSync,private directory:string,private window:()=>BrowserWindow|undefined,private alerts:AlertsService,private obs:ObsService,private agent:AgentBridge|undefined,private restoreStatus:string,private onMode:(p:RuntimePreferences)=>void,private lookupRelease=checkRelease){
+ constructor(private db:DatabaseSync,private directory:string,private window:()=>BrowserWindow|undefined,private alerts:AlertsService,private obs:ObsService,private agent:AgentBridge|undefined,private restoreStatus:string,private onMode:(p:RuntimePreferences)=>void,private lookupRelease=checkRelease,private fetchInstaller=downloadRelease){
   this.crashes=new CrashLog(directory,app.getVersion(),'main');this.agentCrashes=new CrashLog(directory,app.getVersion(),'agent')
   const sample=makeSampler(()=>app.getAppMetrics())
   this.measurement=new Measurement(join(directory,'measurements'),()=>({version:app.getVersion(),cores:cpus().length,ramMB:Math.round(totalmem()/1048576),platform:process.platform,arch:process.arch,gpuEnabled:this.gpuEnabled}),(late,reset):Sample=>{
@@ -128,15 +129,14 @@ export class RuntimeService{
   this.downloading=true;let dir='',keep=false
   try{
    await this.updateSafe()
-   const choice=await dialog.showMessageBox(this.requireWindow(),{type:'question',title:'Aktualizacja PSSA',message:'Pobrać PSSA '+info.version+'?',detail:'Zapisz rozpoczętą edycję. PSSA sprawdzi sumę SHA256 oraz podpis instalatora. OBS musi pozostać zamknięty.',buttons:['Anuluj','Pobierz'],defaultId:0,cancelId:0})
-   if(choice.response!==1)return 'cancelled'
+   // The explicit download button is the user's consent to download, not to install.
    assertCurrent()
    dir=await mkdtemp(join(tmpdir(),'PSSA-update-'))
-   const file=await downloadRelease(info.asset,dir)
+   const file=await this.fetchInstaller(info.asset,dir)
    const trusted=await this.trustedInstaller(file)
    if(installerManualOnly(trusted,info.version)){
     assertCurrent()
-    const consent=await dialog.showMessageBox(this.requireWindow(),{type:'warning',title:'Niepodpisany instalator Stable',message:'Zapisać zweryfikowany instalator do folderu Pobrane?',detail:'Suma SHA256 jest zgodna z oficjalnym wydaniem GitHub. Instalator nie ma podpisu cyfrowego, więc PSSA nie uruchomi go automatycznie. Po zapisaniu zamknij PSSA i uruchom plik ręcznie. Windows może wyświetlić ostrzeżenie.',buttons:['Anuluj','Zapisz instalator'],defaultId:0,cancelId:0})
+    const consent=await confirmInApp(this.requireWindow(),{type:'warning',title:'Niepodpisany instalator Stable',message:'Zapisać zweryfikowany instalator do folderu Pobrane?',detail:'Suma SHA256 jest zgodna z oficjalnym wydaniem GitHub. Instalator nie ma podpisu cyfrowego, więc PSSA nie uruchomi go automatycznie. Po zapisaniu zamknij PSSA i uruchom plik ręcznie. Windows może wyświetlić ostrzeżenie.',buttons:['Anuluj','Zapisz instalator'],defaultId:0,cancelId:0})
     if(consent.response!==1)return 'cancelled'
     assertCurrent()
     const saved=await saveManualInstaller(file,app.getPath('downloads'),info.asset)
@@ -146,7 +146,7 @@ export class RuntimeService{
    if(!installerAllowed(trusted,info.version))throw Error('Nie można potwierdzić podpisu instalatora. Automatyczne uruchomienie zablokowane. Sprawdź wydanie na GitHubie.')
    assertCurrent()
    await this.updateSafe()
-   const confirm=await dialog.showMessageBox(this.requireWindow(),{type:'question',title:trusted==='trusted'?'Instalator zweryfikowany':'Niepodpisany instalator Beta',message:'Uruchomić instalator i zakończyć PSSA?',detail:trusted==='trusted'?'Podpis i suma SHA256 są zgodne. Instalator zachowa istniejący katalog programu.':'SHA256 pobranego pliku jest zgodne z oficjalnym wydaniem GitHub, ale instalator nie ma podpisu cyfrowego. Uruchom tylko jeśli ufasz wydawcy. Windows może poprosić o dodatkowe potwierdzenie.',buttons:['Anuluj',trusted==='trusted'?'Zainstaluj':'Uruchom niepodpisany instalator'],defaultId:0,cancelId:0})
+   const confirm=await confirmInApp(this.requireWindow(),{type:trusted==='trusted'?'question':'warning',title:trusted==='trusted'?'Instalator zweryfikowany':'Niepodpisany instalator Beta',message:'Uruchomić instalator i zakończyć PSSA?',detail:trusted==='trusted'?'Podpis i suma SHA256 są zgodne. Instalator zachowa istniejący katalog programu.':'SHA256 pobranego pliku jest zgodne z oficjalnym wydaniem GitHub, ale instalator nie ma podpisu cyfrowego. Uruchom tylko jeśli ufasz wydawcy. Windows może poprosić o dodatkowe potwierdzenie.',buttons:['Anuluj',trusted==='trusted'?'Zainstaluj':'Uruchom niepodpisany instalator'],defaultId:0,cancelId:0})
    if(confirm.response!==1)return 'cancelled'
    await this.updateSafe()
    assertCurrent()

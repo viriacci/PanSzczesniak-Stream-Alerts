@@ -15,14 +15,14 @@ import type {ObsState,AgentState} from '../../../shared/obs'
 import { QueuePage } from './queue'
 import { AlertsPage, TwitchPage, MigrationPanel, AdvancedTwitchLogin } from './alerts'
 import type { AlertState } from '../../../shared/alerts'
-import type { SystemStatus } from '../../../shared/contracts'
+import type { SystemStatus,CloseBehavior } from '../../../shared/contracts'
 import type { LayoutPreferences } from '../../../shared/layout'
 import type { NavItem } from '../navigation'
 import { Button, Empty, Panel, Status, SettingsSection } from '../components/ui'
 import { Icon, type IconName } from '../components/icons'
 const MemoAnalytics=memo(AnalyticsPage),MemoLibrary=memo(LibraryPage),MemoStudio=memo(StudioPage),MemoQueue=memo(QueuePage),MemoDiagnostics=memo(DiagnosticsPage)
-type Props={update?:UpdateInfo;checkUpdate:()=>Promise<UpdateInfo>;openUpdate:()=>void;runtime?:RuntimePreferences;saveRuntime:(p:RuntimePreferences)=>Promise<RuntimePreferences>;live?:LiveState;obs?:ObsState;agent?:AgentState;alertState?:AlertState;item:NavItem;status?:SystemStatus;layout:LayoutPreferences;busy:boolean;onCompact:()=>void;onReset:()=>void;onLayout:(v:Partial<LayoutPreferences>)=>void;onNavigation:(v:Navigation)=>void;editingMenu:boolean;onEditMenu:()=>void;onIntegrations:()=>void}
-export function PageContent({update,checkUpdate,openUpdate,runtime,saveRuntime,live,obs,agent,alertState,item,status,layout,busy,onCompact,onReset,onLayout,onNavigation,editingMenu,onEditMenu,onIntegrations}:Props) {
+type Props={closeBehavior:CloseBehavior;onCloseBehavior:(v:CloseBehavior)=>Promise<void>;update?:UpdateInfo;checkUpdate:()=>Promise<UpdateInfo>;openUpdate:()=>void;runtime?:RuntimePreferences;saveRuntime:(p:RuntimePreferences)=>Promise<RuntimePreferences>;live?:LiveState;obs?:ObsState;agent?:AgentState;alertState?:AlertState;item:NavItem;status?:SystemStatus;layout:LayoutPreferences;busy:boolean;onCompact:()=>void;onReset:()=>void;onLayout:(v:Partial<LayoutPreferences>)=>void;onNavigation:(v:Navigation)=>void;editingMenu:boolean;onEditMenu:()=>void;onIntegrations:()=>void}
+export function PageContent({closeBehavior,onCloseBehavior,update,checkUpdate,openUpdate,runtime,saveRuntime,live,obs,agent,alertState,item,status,layout,busy,onCompact,onReset,onLayout,onNavigation,editingMenu,onEditMenu,onIntegrations}:Props) {
  if(item.id==='dashboard')return <><LiveCenter state={live} obs={obs} pending={alertState?.queue.pendingCount??null} onIntegrations={onIntegrations}/><Panel title="Ostatnia aktywność">{alertState?.queue.history.length?alertState.queue.history.slice(0,4).map(x=><div className="setting-row" key={x.id}><span>{x.text}</span><small className="muted">{x.status}</small></div>):<Empty title="Brak zarejestrowanych zdarzeń">Ostatnie zakończone alerty pojawią się tutaj.</Empty>}</Panel></>
  if(item.id==='analytics')return <MemoAnalytics/>
  if(item.id==='library')return <MemoLibrary base={alertState?.twitch.overlayUrl??''} lowPower={runtime?.mode==='streaming'}/>
@@ -31,6 +31,7 @@ export function PageContent({update,checkUpdate,openUpdate,runtime,saveRuntime,l
  if(item.id==='settings')return <>
   <NavigationSettings navigation={layout.navigation} onChange={onNavigation} editing={editingMenu} onEdit={onEditMenu}/>
   <SettingsSection title="Wygląd i układ">
+   <div className="setting-row"><div><h3>Zamykanie okna</h3><p>Zachowanie przy kliknięciu X. Minimalizacja pozostawia alerty aktywne.</p></div><select className="close-behavior-select" aria-label="Zamykanie okna" value={closeBehavior} disabled={busy} onChange={e=>void onCloseBehavior(e.target.value as CloseBehavior)}><option value="ask">Zawsze pytaj</option><option value="minimize">Minimalizuj do zasobnika</option><option value="quit">Zamknij PSSA</option></select></div>
    <div className="setting-row"><div><h3>Tryb kompaktowy</h3><p>Mniejsza ilość wolnej przestrzeni między elementami.</p></div><Button role="switch" aria-checked={status?.compact??false} disabled={!status||busy} onClick={onCompact}>{status?.compact?'Włączony':'Wyłączony'}</Button></div>
    <div className="setting-row"><div><h3>Inspektor</h3><p>Prawy panel kontekstowy.</p></div><Button role="switch" aria-checked={layout.inspectorOpen} disabled={busy} onClick={()=>onLayout({inspectorOpen:!layout.inspectorOpen})}>{layout.inspectorOpen?'Włączony':'Wyłączony'}</Button></div>
    <div className="setting-row"><div><h3>Rozmiar paneli</h3><p>Menu: {layout.sidebarWidth}px · Inspektor: {layout.inspectorWidth}px</p></div><Button disabled={busy} onClick={onReset}>Przywróć układ</Button></div>

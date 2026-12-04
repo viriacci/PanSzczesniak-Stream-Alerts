@@ -3,7 +3,8 @@ import { mkdir, stat, lstat, realpath, rename, rm } from 'node:fs/promises'
 import {createReadStream,createWriteStream} from 'node:fs'
 import {Transform} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
-import { basename, extname, join, relative, isAbsolute } from 'node:path'
+import { basename, dirname, extname, join, relative, isAbsolute } from 'node:path'
+import type {DatabaseSync} from 'node:sqlite'
 export const imageExt=['.png','.jpg','.jpeg','.gif','.webp']
 export const videoExt=['.mp4','.webm']
 export const audioExt=['.mp3','.wav','.ogg','.m4a']
@@ -52,4 +53,16 @@ export async function resolveLibraryFile(dir:string,id:unknown){
  const file=await realpath(candidate),rel=relative(root,file)
  if(rel!==id||isAbsolute(rel))throw Error('Invalid media path')
  return file
+}
+
+// Local machine preference, shared by all media types; not part of portable backups.
+const lastMediaDirectoryKey='media.lastDirectory.v1'
+export async function lastMediaDirectory(db:DatabaseSync):Promise<string|undefined>{
+ const value=db.prepare('SELECT value FROM settings WHERE key=?').get(lastMediaDirectoryKey)?.value
+ if(typeof value!=='string'||!isAbsolute(value))return undefined
+ try{return (await stat(value)).isDirectory()?value:undefined}catch{return undefined}
+}
+export function rememberMediaDirectory(db:DatabaseSync,file:string){
+ if(!isAbsolute(file))return
+ db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(lastMediaDirectoryKey,dirname(file))
 }

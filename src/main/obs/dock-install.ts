@@ -1,4 +1,5 @@
 import {app,dialog,type BrowserWindow} from 'electron'
+import {confirmInApp} from '../runtime/confirmation'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {join} from 'node:path'
@@ -98,7 +99,7 @@ export async function installObsDock(window:BrowserWindow):Promise<boolean>{
   let chosen:ObsCandidate|undefined=candidates[0]
   if(candidates.length>1){
    const choices=candidates.slice(0,6)
-   const r=await dialog.showMessageBox(window,{type:'question',title:'Wybierz instalację OBS',message:'Wykryto kilka instalacji OBS.',detail:choices.map((c,i)=>(i+1)+'. '+(obsVersion(c.versions)?.label??'Nieznana wersja')+' · '+c.source+'\n'+c.path).join('\n\n'),buttons:[...choices.map((_,i)=>'Instalacja '+(i+1)),'Wskaż inną','Anuluj'],defaultId:0,cancelId:choices.length+1})
+   const r=await confirmInApp(window,{type:'question',title:'Wybierz instalację OBS',message:'Wykryto kilka instalacji OBS.',detail:choices.map((c,i)=>(i+1)+'. '+(obsVersion(c.versions)?.label??'Nieznana wersja')+' · '+c.source+'\n'+c.path).join('\n\n'),buttons:[...choices.map((_,i)=>'Instalacja '+(i+1)),'Wskaż inną','Anuluj'],defaultId:0,cancelId:choices.length+1})
    if(r.response===choices.length+1)return false
    chosen=choices[r.response]
   }
@@ -111,12 +112,12 @@ export async function installObsDock(window:BrowserWindow):Promise<boolean>{
   if(chosen.portable)throw Error('Wykryto tryb portable OBS. Obecnie obsługiwane są standardowe instalacje Windows x64.')
   let version=obsVersion(chosen.versions)
   if(!version){
-   const r=await dialog.showMessageBox(window,{type:'question',title:'Nie można odczytać wersji OBS',message:'Znaleziono OBS, ale jego plik EXE nie zawiera rozpoznawalnej wersji.',detail:chosen.path+'\nSprawdź wersję w OBS → Pomoc → Informacje. Wybierz właściwą grupę tylko wtedy, gdy znasz wersję.',buttons:['Anuluj','OBS 31–32','OBS 33'],defaultId:0,cancelId:0})
+   const r=await confirmInApp(window,{type:'question',title:'Nie można odczytać wersji OBS',message:'Znaleziono OBS, ale jego plik EXE nie zawiera rozpoznawalnej wersji.',detail:chosen.path+'\nSprawdź wersję w OBS → Pomoc → Informacje. Wybierz właściwą grupę tylko wtedy, gdy znasz wersję.',buttons:['Anuluj','OBS 31–32','OBS 33'],defaultId:0,cancelId:0})
    if(r.response===0)return false
    version={major:r.response===2?33:31,label:r.response===2?'33 (wybór ręczny)':'31–32 (wybór ręczny)'}
   }
   const layout=dockLayout(version.major)
-  const confirm=await dialog.showMessageBox(window,{type:'question',title:'Dodaj wtyczkę do OBS',message:action+' PSSA Control Dock?',detail:'OBS '+version.label+' · '+chosen.source+'\n'+chosen.path+'\n\nZamknij OBS przed instalacją. Windows poprosi o uprawnienia administratora. Wtyczka trafi do wspólnego katalogu ProgramData.',buttons:['Anuluj',action],defaultId:0,cancelId:0})
+  const confirm=await confirmInApp(window,{type:'question',title:'Dodaj wtyczkę do OBS',message:action+' PSSA Control Dock?',detail:'OBS '+version.label+' · '+chosen.source+'\n'+chosen.path+'\n\nZamknij OBS przed instalacją. Windows poprosi o uprawnienia administratora. Wtyczka trafi do wspólnego katalogu ProgramData.',buttons:['Anuluj',action],defaultId:0,cancelId:0})
   if(confirm.response!==1)return false
   const script=[
    "$ErrorActionPreference='Stop'",
