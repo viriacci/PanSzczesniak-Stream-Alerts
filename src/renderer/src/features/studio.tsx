@@ -18,9 +18,16 @@ const stamp=stampKeyframe
 const drafts=new Map<string,Scene>()
 function keepDraft(key:string,scene:Scene){drafts.delete(key);drafts.set(key,scene);if(drafts.size>50)drafts.delete(drafts.keys().next().value!)}
 function NumberField({label,value,min,max,step=1,onChange}:{label:string;value:number;min:number;max:number;step?:number;onChange:(n:number)=>void}){
- const [draft,setDraft]=useState<string|null>(null)
- // Keep intermediate values (including an empty field) local until the edit is committed.
- return <label>{label}<input type="number" min={min} max={max} step={step} value={draft??String(value)} onChange={e=>setDraft(e.target.value)} onBlur={e=>{const n=e.currentTarget.valueAsNumber;setDraft(null);if(draft!==null&&Number.isFinite(n)){const next=clamp(n,min,max);if(next!==value)onChange(next)}}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}else if(e.key==='Escape'){e.preventDefault();setDraft(null)}}}/></label>
+ const [draft,setDraft]=useState<string|null>(null),editing=useRef(false)
+ // Keep intermediate values local; commit directly on Enter, independently of native focus.
+ function finish(input:HTMLInputElement,cancel=false){
+  if(!editing.current)return
+  editing.current=false
+  const n=input.valueAsNumber,next=!cancel&&Number.isFinite(n)?clamp(n,min,max):value
+  input.value=String(next);setDraft(null)
+  if(next!==value)onChange(next)
+ }
+ return <label>{label}<input type="number" min={min} max={max} step={step} value={draft??String(value)} onInput={e=>{editing.current=true;setDraft(e.currentTarget.value)}} onBlur={e=>finish(e.currentTarget)} onKeyDown={e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();finish(e.currentTarget,e.key==='Escape')}}}/></label>
 }
 function StudioEditor({rule,base,profile,choices,onChoose}:{rule:AlertRule;base:string;profile:string;choices:AlertRule[];onChoose:(key:string)=>void}){
  const draftKey=profile+':'+rule.key
