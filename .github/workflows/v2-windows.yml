@@ -26,8 +26,8 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json
-          if ($version -notmatch '^\d+\.\d+\.\d+(-(beta|rc|dev)\.\d+)?$' -or $lock.version -ne $version) { throw 'Invalid or inconsistent release version' }
+          $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+          if ($version -notmatch '^\d+\.\d+\.\d+(-(beta|rc|dev)\.\d+)?$' -or $lock.version -ne $version -or $lock.packages[''].version -ne $version) { throw 'Invalid or inconsistent release version' }
           "PSSA_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - run: npm ci
