@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC, type PssaApi, type ConfirmRequest } from '../shared/contracts'
 
 const api: PssaApi = {
@@ -53,6 +53,8 @@ const api: PssaApi = {
   saveScene:(key,scene,title,profile)=>ipcRenderer.invoke(IPC.saveScene,key,scene,title,profile),
   saveAlert:(rule,profile)=>ipcRenderer.invoke(IPC.saveAlert,rule,profile),
   chooseMedia:kind=>ipcRenderer.invoke(IPC.chooseMedia,kind),
+  importDroppedMedia:file=>{const path=webUtils.getPathForFile(file);if(!path)return Promise.reject(Error('Wybierz rzeczywisty plik z dysku.'));return ipcRenderer.invoke(IPC.importDroppedMedia,path)},
+  gifDuration:id=>ipcRenderer.invoke(IPC.gifDuration,id),
   importLegacy:()=>ipcRenderer.invoke(IPC.importLegacy),
   testAlert:key=>ipcRenderer.invoke(IPC.testAlert,key),
   getLayout: () => ipcRenderer.invoke(IPC.getLayout),

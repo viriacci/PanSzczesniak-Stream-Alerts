@@ -1,3 +1,4 @@
+import {fitLayerDuration} from './media-duration.ts'
 import {makeLayer,type Scene,type Layer,type Animation} from './scene.ts'
 import {normalizeLayout,validMedia,type AlertRule} from './alerts.ts'
 export function titleStyle(layer:Layer,reward:boolean):Layer{
@@ -17,14 +18,14 @@ export function sceneForRule(rule:AlertRule):Scene{
 }
 
 export function ruleMedia(rule:AlertRule,kind:'image'|'audio'){return rule.scene?rule.scene.layers.find(l=>l.kind===kind&&!l.locked)?.asset??'':rule[kind]}
-export function assignRuleMedia(rule:AlertRule,kind:'image'|'audio',asset:string):AlertRule{
+export function assignRuleMedia(rule:AlertRule,kind:'image'|'audio',asset:string,mediaMs:number|null=null):AlertRule{
  if(!validMedia(asset)||asset&&!(kind==='image'?/\.(png|jpg|jpeg|gif|webp)$/i:/\.(mp3|wav|ogg|m4a)$/i).test(asset))throw Error('Invalid media')
- if(!rule.scene)return {...rule,[kind]:asset}
+ if(!rule.scene)return {...rule,[kind]:asset,duration:Math.min(120,Math.max(rule.duration,mediaMs&&Number.isFinite(mediaMs)?Math.ceil(mediaMs)/1000:0))}
  const scene=rule.scene,layer=scene.layers.find(l=>l.kind===kind&&!l.locked)
- if(layer)return {...rule,scene:{...scene,layers:scene.layers.map(l=>l.id===layer.id?{...l,asset}:l)}}
+ if(layer){const next=fitLayerDuration({...scene,layers:scene.layers.map(l=>l.id===layer.id?{...l,asset}:l)},layer.id,mediaMs);return {...rule,scene:next,duration:next.duration/1000}}
  if(!asset)return rule
  if(scene.layers.some(l=>l.kind===kind)||scene.layers.length>=32)throw Error('Warstwa zablokowana lub osiągnięto limit warstw.')
  let id='quick-'+kind;for(let i=1;scene.layers.some(l=>l.id===id);i++)id='quick-'+kind+'-'+i
  const next={...makeLayer(kind,id,scene.duration),name:kind==='image'?'Grafika':'Dźwięk',asset,...(kind==='audio'?{enter:'none' as const,exit:'none' as const}: {})}
- return {...rule,scene:{...scene,layers:kind==='image'?[next,...scene.layers]:[...scene.layers,next]}}
+ const fitted=fitLayerDuration({...scene,layers:kind==='image'?[next,...scene.layers]:[...scene.layers,next]},id,mediaMs);return {...rule,scene:fitted,duration:fitted.duration/1000}
 }

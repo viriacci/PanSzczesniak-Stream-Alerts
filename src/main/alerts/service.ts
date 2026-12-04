@@ -7,7 +7,9 @@ import {assertActiveProfile} from '../library/store'
 import {channels} from '../analytics/store'
 import {decodeHistory,importHistory} from '../analytics/transfer'
 import {readFile,stat} from 'node:fs/promises'
-import {extname} from 'node:path'
+import {extname,isAbsolute} from 'node:path'
+import {readFile as readGifFile,stat as statGifFile} from 'node:fs/promises'
+import {gifDurationMs} from '../../shared/media-duration'
 import {libraryAction,rememberAsset,activeProfile} from '../library/store'
 import {pickVariant} from '../../shared/variants'
 import {basename} from 'node:path'
@@ -103,6 +105,19 @@ export class AlertsService {
  }
  saveScene(key:unknown,value:unknown,title:unknown,profile:unknown){assertActiveProfile(this.db,profile);return saveScene(this.db,key,value,title)}
  save(value:unknown,profile:unknown){assertActiveProfile(this.db,profile);return saveRule(this.db,value)}
+ async importDroppedMedia(path:unknown){
+  if(this.dialogBusy||this.stopped||typeof path!=='string'||path.length>32767||!isAbsolute(path)||path.includes('\0'))throw Error('Nieprawidłowy plik')
+  const ext=extname(path).toLowerCase(),kind=imageExt.includes(ext)?'image':audioExt.includes(ext)?'audio':videoExt.includes(ext)?'video':null
+  if(!kind)throw Error('Nieobsługiwany format pliku')
+  this.dialogBusy=true
+  try{const id=await copyMedia(path,this.media,kind);if(this.stopped)throw Error('App stopping');const name=basename(path);rememberAsset(this.db,id,name);rememberMediaDirectory(this.db,path);return {id,name,kind}}finally{this.dialogBusy=false}
+ }
+ async gifDuration(id:unknown){
+  if(typeof id!=='string'||!id.endsWith('.gif')||this.stopped)return null
+  const path=await resolveLibraryFile(this.media,id),st=await statGifFile(path)
+  if(st.size>50*1024*1024)return null
+  return gifDurationMs(await readGifFile(path))
+ }
  async choose(kind:'image'|'audio'|'video'){
   if(this.dialogBusy||this.stopped)throw Error('Dialog unavailable');this.dialogBusy=true
   try{const defaultPath=await lastMediaDirectory(this.db);if(this.stopped)throw Error('App stopping');const result=await dialog.showOpenDialog(this.requireWindow(),{...(defaultPath?{defaultPath}:{}),properties:['openFile'],filters:[{name:kind==='image'?'Grafiki':kind==='video'?'Wideo':'Dźwięki',extensions:(kind==='image'?imageExt:kind==='video'?videoExt:audioExt).map(x=>x.slice(1))}]})

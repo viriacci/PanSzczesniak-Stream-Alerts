@@ -10,6 +10,7 @@ import type { AlertState, AlertRule, Reward } from './alerts'
 import type { LayoutPreferences } from './layout'
 
 export interface ConfirmRequest {id:string;title:string;message:string;detail:string;buttons:string[];cancelId:number;warning:boolean}
+export interface DroppedMedia {id:string;name:string;kind:'image'|'audio'|'video'}
 export type CloseBehavior='ask'|'minimize'|'quit'
 export type CloseChoice='minimize'|'quit'|'back'
 export const IPC = {
@@ -64,6 +65,8 @@ export const IPC = {
   saveScene:'pssa:scene:save',
   saveAlert: 'pssa:alerts:save',
   chooseMedia: 'pssa:alerts:media',
+  importDroppedMedia:'pssa:alerts:drop-media',
+  gifDuration:'pssa:alerts:gif-duration',
   importLegacy: 'pssa:alerts:import',
   testAlert: 'pssa:alerts:test',
   status: 'pssa:system:status',
@@ -131,6 +134,8 @@ export interface PssaApi {
   saveScene(key:string,scene:Scene,title:string,profile:string):Promise<AlertRule>
   saveAlert(rule:AlertRule,profile:string): Promise<AlertRule>
   chooseMedia(kind:'image'|'audio'|'video'): Promise<string|null>
+  importDroppedMedia(file:File):Promise<DroppedMedia>
+  gifDuration(id:string):Promise<number|null>
   importLegacy(): Promise<{count:number;warnings:string[]}|null>
   testAlert(key:string): Promise<number>
   getLayout(): Promise<LayoutPreferences>
