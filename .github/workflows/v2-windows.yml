@@ -21,14 +21,6 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
-      - name: Resolve patched dependency lockfile (one-time)
-        shell: pwsh
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { throw 'Dependency lockfile resolution failed' }
-          git diff -- package-lock.json
-          git diff --exit-code -- package-lock.json
-          if ($LASTEXITCODE -ne 0) { throw 'Commit regenerated lockfile before publishing' }
       - run: npm ci
       - name: Dependency advisory report
         shell: pwsh
