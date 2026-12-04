@@ -1,4 +1,5 @@
 import {GpuSampler} from './gpu'
+import {confirmInApp} from './confirmation'
 import {Measurement} from './measurement'
 import {makeSampler} from './counters'
 import {CrashLog} from './crashes'
@@ -135,7 +136,7 @@ export class RuntimeService{
    const trusted=await this.trustedInstaller(file)
    if(installerManualOnly(trusted,info.version)){
     assertCurrent()
-    const consent=await dialog.showMessageBox(this.requireWindow(),{type:'warning',title:'Niepodpisany instalator Stable',message:'Zapisać zweryfikowany instalator do folderu Pobrane?',detail:'Suma SHA256 jest zgodna z oficjalnym wydaniem GitHub. Instalator nie ma podpisu cyfrowego, więc PSSA nie uruchomi go automatycznie. Po zapisaniu zamknij PSSA i uruchom plik ręcznie. Windows może wyświetlić ostrzeżenie.',buttons:['Anuluj','Zapisz instalator'],defaultId:0,cancelId:0})
+    const consent=await confirmInApp(this.requireWindow(),{type:'warning',title:'Niepodpisany instalator Stable',message:'Zapisać zweryfikowany instalator do folderu Pobrane?',detail:'Suma SHA256 jest zgodna z oficjalnym wydaniem GitHub. Instalator nie ma podpisu cyfrowego, więc PSSA nie uruchomi go automatycznie. Po zapisaniu zamknij PSSA i uruchom plik ręcznie. Windows może wyświetlić ostrzeżenie.',buttons:['Anuluj','Zapisz instalator'],defaultId:0,cancelId:0})
     if(consent.response!==1)return 'cancelled'
     assertCurrent()
     const saved=await saveManualInstaller(file,app.getPath('downloads'),info.asset)
@@ -145,7 +146,7 @@ export class RuntimeService{
    if(!installerAllowed(trusted,info.version))throw Error('Nie można potwierdzić podpisu instalatora. Automatyczne uruchomienie zablokowane. Sprawdź wydanie na GitHubie.')
    assertCurrent()
    await this.updateSafe()
-   const confirm=await dialog.showMessageBox(this.requireWindow(),{type:'question',title:trusted==='trusted'?'Instalator zweryfikowany':'Niepodpisany instalator Beta',message:'Uruchomić instalator i zakończyć PSSA?',detail:trusted==='trusted'?'Podpis i suma SHA256 są zgodne. Instalator zachowa istniejący katalog programu.':'SHA256 pobranego pliku jest zgodne z oficjalnym wydaniem GitHub, ale instalator nie ma podpisu cyfrowego. Uruchom tylko jeśli ufasz wydawcy. Windows może poprosić o dodatkowe potwierdzenie.',buttons:['Anuluj',trusted==='trusted'?'Zainstaluj':'Uruchom niepodpisany instalator'],defaultId:0,cancelId:0})
+   const confirm=await confirmInApp(this.requireWindow(),{type:trusted==='trusted'?'question':'warning',title:trusted==='trusted'?'Instalator zweryfikowany':'Niepodpisany instalator Beta',message:'Uruchomić instalator i zakończyć PSSA?',detail:trusted==='trusted'?'Podpis i suma SHA256 są zgodne. Instalator zachowa istniejący katalog programu.':'SHA256 pobranego pliku jest zgodne z oficjalnym wydaniem GitHub, ale instalator nie ma podpisu cyfrowego. Uruchom tylko jeśli ufasz wydawcy. Windows może poprosić o dodatkowe potwierdzenie.',buttons:['Anuluj',trusted==='trusted'?'Zainstaluj':'Uruchom niepodpisany instalator'],defaultId:0,cancelId:0})
    if(confirm.response!==1)return 'cancelled'
    await this.updateSafe()
    assertCurrent()

@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC, type PssaApi } from '../shared/contracts'
+import { IPC, type PssaApi, type ConfirmRequest } from '../shared/contracts'
 
 const api: PssaApi = {
+  onConfirmRequest:callback=>{const listener=(_event:unknown,value:ConfirmRequest)=>callback(value);ipcRenderer.on(IPC.confirmRequest,listener);return()=>{ipcRenderer.removeListener(IPC.confirmRequest,listener)}},
+  confirmChoice:(id,response)=>ipcRenderer.invoke(IPC.confirmChoice,id,response),
   closeReady:()=>ipcRenderer.invoke(IPC.closeReady),
   onCloseRequest:callback=>{const listener=(_event:unknown,value:unknown)=>{if(typeof value==='boolean')callback(value)};ipcRenderer.on(IPC.closeRequest,listener);return()=>{ipcRenderer.removeListener(IPC.closeRequest,listener)}},
   closeChoice:choice=>ipcRenderer.invoke(IPC.closeChoice,choice),

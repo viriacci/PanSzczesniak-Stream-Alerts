@@ -1,4 +1,5 @@
 import {studioFonts} from './studio-fonts'
+import {registerConfirmations} from './runtime/confirmation'
 import {installObsDock,obsDockStatus} from './obs/dock-install'
 import type {RuntimeService} from './runtime/service'
 import type { ObsService } from './obs/service'
@@ -42,8 +43,10 @@ export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: s
     if (args.length !== 1) throw new Error('Expected one argument')
     return setLayout(db, args[0])
   })
+  const confirmations=registerConfirmations(window)
   const handlers: [string,number,(...args:any[])=>unknown][] = [
-   [IPC.closeReady,0,()=>closeControls.ready()],
+   [IPC.confirmChoice,2,(id,response)=>confirmations.choose(id,response)],
+   [IPC.closeReady,0,()=>{confirmations.ready();closeControls.ready()}],
    [IPC.closeChoice,1,choice=>{if(choice!=='minimize'&&choice!=='quit'&&choice!=='back')throw Error('Invalid close choice');return closeControls.choose(choice)}],
    [IPC.obsDockStatus,0,()=>obsDockStatus()],
    [IPC.installObsDock,0,async()=>{const ok=await installObsDock(window);if(ok)runtime.clearDockUpdateReminder();return ok}],
@@ -96,6 +99,7 @@ export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: s
   let dialogOpen=false
   for(const [channel,count,handler] of handlers)ipcMain.handle(channel,async(event,...args:unknown[])=>{authorize(event);if(args.length!==count)throw Error('Invalid arguments');if(!dialogs.has(channel))return handler(...args);if(dialogOpen)throw Error('Another file operation is active');dialogOpen=true;try{return await handler(...args)}finally{dialogOpen=false}})
   return () => {
+    confirmations.dispose()
     for(const [channel] of handlers)ipcMain.removeHandler(channel)
     ipcMain.removeHandler(IPC.getLayout)
     ipcMain.removeHandler(IPC.setLayout)

@@ -1,5 +1,7 @@
 import {SidebarNav} from './features/navigation'
 import {CloseDialog} from './features/close-dialog'
+import {ActionConfirmDialog} from './features/action-confirm-dialog'
+import type {ConfirmRequest} from '../../shared/contracts'
 import type {Navigation} from '../../shared/layout'
 import {themes} from '../../shared/themes'
 import {ThemeLogo} from './components/ThemeLogo'
@@ -44,7 +46,8 @@ export function App() {
  const [notice,setNotice]=useState<{text:string;error:boolean}|null>(null)
  const [confirm,setConfirm]=useState(false)
  const [closeRequest,setCloseRequest]=useState<boolean|null>(null)
- useEffect(()=>{const dispose=window.pssa.onCloseRequest(setCloseRequest);void window.pssa.closeReady().catch(()=>{});return dispose},[])
+ const [actionConfirm,setActionConfirm]=useState<ConfirmRequest|null>(null)
+ useEffect(()=>{const close=window.pssa.onCloseRequest(setCloseRequest),confirm=window.pssa.onConfirmRequest(setActionConfirm);void window.pssa.closeReady().catch(()=>{});return()=>{close();confirm()}},[])
  const [query,setQuery]=useState('')
  const [editing,setEditing]=useState(false)
  const content=useRef<HTMLElement>(null)
@@ -119,6 +122,7 @@ export function App() {
   {updateOpen&&updateInfo?.state==='available'&&<UpdatePopup info={updateInfo} current={status?.version??''} blocked={updateBlocked} onClose={()=>{setUpdateOpen(false);setDismissedUpdate({version:updateInfo.version,until:Date.now()+21600000})}}/>}
   {notice&&<div className={`toast ${notice.error?'toast-error':''}`} role={notice.error?'alert':'status'}><span>{notice.text}</span><Button variant="ghost" aria-label="Zamknij powiadomienie" onClick={()=>setNotice(null)}><Icon name="close" size={16}/></Button></div>}
   {ready&&runtime&&!runtime.onboarded&&<Onboarding runtime={runtime} save={saveRuntime} onIntegrations={()=>{navigate('integrations');if(twitch?.publicLogin&&!twitch.login&&twitch.phase!=='authorizing')void window.pssa.twitchDeviceLogin().catch(()=>{})}}/>}
+  {actionConfirm&&<ActionConfirmDialog key={actionConfirm.id} request={actionConfirm} onClose={()=>setActionConfirm(v=>v?.id===actionConfirm.id?null:v)}/>}
   {closeRequest!==null&&<CloseDialog theme={runtime?.theme??'pssa'} canMinimize={closeRequest} onClose={()=>setCloseRequest(null)}/>}
   {confirm&&<ConfirmDialog title="Przywrócić domyślny układ?" onClose={()=>setConfirm(false)} onConfirm={reset}>Zresetuje szerokość paneli, widoczność inspektora i układ menu. Nie zmieni statystyk ani ustawień alertów.</ConfirmDialog>}
  </div>

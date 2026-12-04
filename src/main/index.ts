@@ -25,6 +25,7 @@ import { readWindowState, writeWindowState } from './window-state'
 import {SCHEMA_VERSION,  openDatabase } from './database'
 import { registerIpc } from './ipc'
 import {IPC,type CloseChoice} from '../shared/contracts'
+import {confirmInApp} from './runtime/confirmation'
 import { createLogger } from './logger'
 
 const agentMode=process.argv.includes('--pssa-agent')
@@ -368,6 +369,9 @@ async function start(): Promise<void> {
     const measurement=runtime.beginMeasurement(false).active
     if(!measurement||measurement.samples!==1)throw Error('Measurement start smoke failed')
     const oldId=activeWindow.id
+    const confirmSmoke=confirmInApp(activeWindow,{type:'warning',title:'Test instalatora',message:'Uruchomić instalator?',detail:'SHA256 zgodne. Instalator niepodpisany.',buttons:['Anuluj','Zainstaluj'],cancelId:0})
+    const confirmUi=await activeWindow.webContents.executeJavaScript(`(async()=>{for(let i=0;i<100;i++){const d=document.querySelector('.pssa-action-confirm[open]');if(d){if(!d.textContent.includes('SHA256 zgodne')||d.getBoundingClientRect().height>390)throw Error('Confirmation content or size');d.querySelector('[data-response="0"]').click();return true}await new Promise(r=>setTimeout(r,50))}throw Error('Confirmation UI timeout')})()`)
+    if(!confirmUi||(await confirmSmoke).response!==0)throw Error('Confirmation cancel failed')
     const chooseCloseInUi=async(label:string)=>{
      activeWindow.close()
      const result=await activeWindow.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<100;i++){const v=f();if(v)return v;await new Promise(r=>setTimeout(r,50))}throw Error('Close dialog timeout')};const d=await wait(()=>document.querySelector('.pssa-close-dialog[open]'));const rect=d.getBoundingClientRect();if(rect.height>390||Math.abs(rect.top+rect.height/2-innerHeight/2)>3||Math.abs(rect.left+rect.width/2-innerWidth/2)>3)throw Error('Close dialog not compact and centered');const name=b=>(b.querySelector('strong')?.textContent??b.textContent).trim();if(!d.textContent.includes('Co chcesz zrobić?')||!['Minimalizuj','Zamknij PSSA','Wróć'].every(s=>[...d.querySelectorAll('button')].some(b=>name(b)===s)))throw Error('Close dialog choices missing');[...d.querySelectorAll('button')].find(b=>name(b)===${JSON.stringify(label)}).click();await wait(()=>!document.querySelector('.pssa-close-dialog[open]'));return true})()`)

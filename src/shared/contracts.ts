@@ -9,8 +9,11 @@ import type { QueueCommand, QueueState } from './queue'
 import type { AlertState, AlertRule, Reward } from './alerts'
 import type { LayoutPreferences } from './layout'
 
+export interface ConfirmRequest {id:string;title:string;message:string;detail:string;buttons:string[];cancelId:number;warning:boolean}
 export type CloseChoice='minimize'|'quit'|'back'
 export const IPC = {
+  confirmRequest:'pssa:window:confirm-request',
+  confirmChoice:'pssa:window:confirm-choice',
   closeReady:'pssa:window:close-ready',
   closeRequest:'pssa:window:close-request',
   closeChoice:'pssa:window:close-choice',
@@ -74,6 +77,8 @@ export interface SystemStatus {
 }
 
 export interface PssaApi {
+  onConfirmRequest(callback:(request:ConfirmRequest)=>void):()=>void
+  confirmChoice(id:string,response:number):Promise<void>
   closeReady():Promise<void>
   onCloseRequest(callback:(canMinimize:boolean)=>void):()=>void
   closeChoice(choice:CloseChoice):Promise<void>
