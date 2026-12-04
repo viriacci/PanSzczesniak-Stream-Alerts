@@ -38,7 +38,7 @@ export class RuntimeService{
  private checkedAt=0
  private downloading=false
  private timer?:ReturnType<typeof setInterval>
- constructor(private db:DatabaseSync,private directory:string,private window:()=>BrowserWindow|undefined,private alerts:AlertsService,private obs:ObsService,private agent:AgentBridge|undefined,private restoreStatus:string,private onMode:(p:RuntimePreferences)=>void,private lookupRelease=checkRelease){
+ constructor(private db:DatabaseSync,private directory:string,private window:()=>BrowserWindow|undefined,private alerts:AlertsService,private obs:ObsService,private agent:AgentBridge|undefined,private restoreStatus:string,private onMode:(p:RuntimePreferences)=>void,private lookupRelease=checkRelease,private fetchInstaller=downloadRelease){
   this.crashes=new CrashLog(directory,app.getVersion(),'main');this.agentCrashes=new CrashLog(directory,app.getVersion(),'agent')
   const sample=makeSampler(()=>app.getAppMetrics())
   this.measurement=new Measurement(join(directory,'measurements'),()=>({version:app.getVersion(),cores:cpus().length,ramMB:Math.round(totalmem()/1048576),platform:process.platform,arch:process.arch,gpuEnabled:this.gpuEnabled}),(late,reset):Sample=>{
@@ -128,11 +128,10 @@ export class RuntimeService{
   this.downloading=true;let dir='',keep=false
   try{
    await this.updateSafe()
-   const choice=await dialog.showMessageBox(this.requireWindow(),{type:'question',title:'Aktualizacja PSSA',message:'Pobrać PSSA '+info.version+'?',detail:'Zapisz rozpoczętą edycję. PSSA sprawdzi sumę SHA256 oraz podpis instalatora. OBS musi pozostać zamknięty.',buttons:['Anuluj','Pobierz'],defaultId:0,cancelId:0})
-   if(choice.response!==1)return 'cancelled'
+   // The explicit download button is the user's consent to download, not to install.
    assertCurrent()
    dir=await mkdtemp(join(tmpdir(),'PSSA-update-'))
-   const file=await downloadRelease(info.asset,dir)
+   const file=await this.fetchInstaller(info.asset,dir)
    const trusted=await this.trustedInstaller(file)
    if(installerManualOnly(trusted,info.version)){
     assertCurrent()
