@@ -317,7 +317,7 @@ jobs:
         run: bash scripts/publish-beta.sh
 
   publish-stable:
-    name: Publish PSSA 2.0.4
+    name: Publish PSSA 2.0.5
     needs: windows
     if: success() && github.ref == 'refs/heads/develop/v2' && github.event_name == 'push' && contains(github.event.head_commit.message || '', '[release-stable]')
     runs-on: ubuntu-latest
@@ -335,5 +335,5 @@ jobs:
       - name: Publish verified stable release
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_MAIN: d302f6546c07155874e81fb0e1934a78a7def75d
+          EXPECTED_MAIN: 674453e82f9cfb05e8c9b68a50fd29aa90925448
         run: bash scripts/publish-stable.sh

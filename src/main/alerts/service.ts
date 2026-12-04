@@ -106,7 +106,7 @@ export class AlertsService {
  saveScene(key:unknown,value:unknown,title:unknown,profile:unknown){assertActiveProfile(this.db,profile);return saveScene(this.db,key,value,title)}
  save(value:unknown,profile:unknown){assertActiveProfile(this.db,profile);return saveRule(this.db,value)}
  async importDroppedMedia(path:unknown){
-  if(this.dialogBusy||this.stopped||typeof path!=='string'||path.length>32767||!isAbsolute(path)||path.includes('\0'))throw Error('Nieprawidłowy plik')
+  if(this.dialogBusy||this.stopped||typeof path!=='string'||path.length>32767||!isAbsolute(path)||path.includes('\0')||/^[\\\\]{2}/.test(path))throw Error('Nieprawidłowy plik')
   const ext=extname(path).toLowerCase(),kind=imageExt.includes(ext)?'image':audioExt.includes(ext)?'audio':videoExt.includes(ext)?'video':null
   if(!kind)throw Error('Nieobsługiwany format pliku')
   this.dialogBusy=true
