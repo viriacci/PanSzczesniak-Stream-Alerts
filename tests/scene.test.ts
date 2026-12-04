@@ -119,3 +119,34 @@ test('library assignment works with simple rules and existing scenes without los
  const locked={...withImage,scene:{...withImage.scene!,layers:withImage.scene!.layers.map(l=>l.kind==='audio'?{...l,locked:true}:l)}}
  assert.throws(()=>assignRuleMedia(locked,'audio',audio));assert.throws(()=>assignRuleMedia(plain,'audio',image))
 })
+
+
+test('GIF layers restart on replay and activation without reloading static images or every frame',()=>{
+ const savedDocument=Object.getOwnPropertyDescriptor(globalThis,'document'),savedResize=Object.getOwnPropertyDescriptor(globalThis,'ResizeObserver')
+ class ElementStub{
+  children:ElementStub[]=[];clientWidth=1920;clientHeight=1080;style:Record<string,string>={};sources:string[]=[]
+  set src(value:string){this.sources.push(value)}
+  append(...nodes:ElementStub[]){this.children.push(...nodes)}
+  replaceChildren(){this.children=[]}
+  addEventListener(name:string,fn:()=>void){if(name==='load')fn()}
+ }
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>new ElementStub()}})
+ Object.defineProperty(globalThis,'ResizeObserver',{configurable:true,value:class{observe(){} disconnect(){}}})
+ try{
+  const gif='a'.repeat(64)+'.gif',png='b'.repeat(64)+'.png',root=new ElementStub(),base='media/'
+  const scene={...fixture(),layers:[{...makeLayer('image','gif',5000),asset:gif,start:1000,end:4000},{...makeLayer('image','second',5000),asset:gif},{...makeLayer('image','png',5000),asset:png}]}
+  const player=createScenePlayer(root as unknown as HTMLElement,scene,'test',base,100,()=>{},sampleLayer)
+  const [a,b,c]=root.children[0]!.children.map(l=>l.children[0]!)
+  assert.deepEqual(a!.sources,[base+gif]);player.paint(0,false,true);player.paint(0,true)
+  assert.equal(a!.sources.length,1);assert.equal(b!.sources.length,2)
+  player.paint(1000,true);const first=a!.sources.at(-1)!;assert.match(first,/\\?gifReplay=/);assert.notEqual(first,b!.sources.at(-1))
+  player.paint(1050,true);player.paint(2000,true);assert.equal(a!.sources.length,2)
+  player.paint(5000,false);player.paint(0,false);player.paint(0,true);player.paint(1000,true)
+  assert.equal(a!.sources.length,3);assert.notEqual(a!.sources.at(-1),first)
+  player.paint(2000,true);player.paint(1200,true);assert.equal(a!.sources.length,4)
+  assert.deepEqual(c!.sources,[base+png]);player.dispose()
+ }finally{
+  if(savedDocument)Object.defineProperty(globalThis,'document',savedDocument);else Reflect.deleteProperty(globalThis,'document')
+  if(savedResize)Object.defineProperty(globalThis,'ResizeObserver',savedResize);else Reflect.deleteProperty(globalThis,'ResizeObserver')
+ }
+})
