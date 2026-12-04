@@ -22,7 +22,7 @@ import { EventSub } from '../twitch/eventsub'
 import { AlertQueue } from './queue'
 import { Overlay } from '../overlay/server'
 import { rules,saveRule,saveRules,saveScene } from './store'
-import { copyMedia,imageExt,audioExt,videoExt,resolveLibraryFile } from './media'
+import { copyMedia,imageExt,audioExt,videoExt,resolveLibraryFile,lastMediaDirectory,rememberMediaDirectory } from './media'
 import { importLegacy } from './import'
 import { testEvent,parseRewards,defaultRule,type AlertState,type AlertEvent,type TwitchState,type Reward,type AlertRule } from '../../shared/alerts'
 export class AlertsService {
@@ -105,9 +105,9 @@ export class AlertsService {
  save(value:unknown,profile:unknown){assertActiveProfile(this.db,profile);return saveRule(this.db,value)}
  async choose(kind:'image'|'audio'|'video'){
   if(this.dialogBusy||this.stopped)throw Error('Dialog unavailable');this.dialogBusy=true
-  try{const result=await dialog.showOpenDialog(this.requireWindow(),{properties:['openFile'],filters:[{name:kind==='image'?'Grafiki':kind==='video'?'Wideo':'Dźwięki',extensions:(kind==='image'?imageExt:kind==='video'?videoExt:audioExt).map(x=>x.slice(1))}]})
+  try{const defaultPath=await lastMediaDirectory(this.db);if(this.stopped)throw Error('App stopping');const result=await dialog.showOpenDialog(this.requireWindow(),{...(defaultPath?{defaultPath}:{}),properties:['openFile'],filters:[{name:kind==='image'?'Grafiki':kind==='video'?'Wideo':'Dźwięki',extensions:(kind==='image'?imageExt:kind==='video'?videoExt:audioExt).map(x=>x.slice(1))}]})
   if(result.canceled||!result.filePaths[0])return null
-  const id=await copyMedia(result.filePaths[0],this.media,kind);if(this.stopped)throw Error('App stopping');rememberAsset(this.db,id,basename(result.filePaths[0]));return id}finally{this.dialogBusy=false}
+  const id=await copyMedia(result.filePaths[0],this.media,kind);if(this.stopped)throw Error('App stopping');rememberAsset(this.db,id,basename(result.filePaths[0]));rememberMediaDirectory(this.db,result.filePaths[0]);return id}finally{this.dialogBusy=false}
  }
  async import(){
   if(this.dialogBusy||this.stopped)throw Error('Dialog unavailable');this.dialogBusy=true;const profile=activeProfile(this.db)
