@@ -29,3 +29,12 @@ export function assignRuleMedia(rule:AlertRule,kind:'image'|'audio',asset:string
  const next={...makeLayer(kind,id,scene.duration),name:kind==='image'?'Grafika':'Dźwięk',asset,...(kind==='audio'?{enter:'none' as const,exit:'none' as const}: {})}
  const fitted=fitLayerDuration({...scene,layers:kind==='image'?[next,...scene.layers]:[...scene.layers,next]},id,mediaMs);return {...rule,scene:fitted,duration:fitted.duration/1000}
 }
+
+// Templates carry presentation, not the destination alert's primary message.
+export function applyTemplateScene(template:Scene,destination:Scene,rule:AlertRule):Scene{
+ const target=destination.layers.find(l=>l.kind==='text'&&l.text.includes('{alert}'))??destination.layers.find(l=>l.kind==='text')
+ const source=template.layers.find(l=>l.kind==='text'&&l.text.includes('{alert}'))??template.layers.find(l=>l.kind==='text')
+ if(!source)return template
+ const text=target?.text??'{alert}',reward=rule.key.startsWith('reward:')
+ return {...template,layers:template.layers.map(l=>l.id===source.id?{...l,text,accentAfter:reward?' odbiera ':undefined,accentVariable:reward?l.accentVariable:undefined}:l)}
+}

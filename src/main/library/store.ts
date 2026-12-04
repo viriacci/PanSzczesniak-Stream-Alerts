@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto'
 import type {DatabaseSync} from 'node:sqlite'
 import {parseRule,validKey,validMedia,type AlertRule} from '../../shared/alerts.ts'
 import {parseScene} from '../../shared/scene.ts'
-import {sceneForRule} from '../../shared/scene-legacy.ts'
+import {sceneForRule,applyTemplateScene} from '../../shared/scene-legacy.ts'
 import {rules,saveRules,saveScene,saveRule} from '../alerts/store.ts'
 import {mediaKind,type LibraryAction,type LibraryState,type Asset,type Profile,type SceneTemplate} from '../../shared/library.ts'
 import {readdir,stat,realpath} from 'node:fs/promises'
@@ -77,7 +77,7 @@ export function libraryAction(db:DatabaseSync,value:unknown){
   c.templates.push({id:randomUUID(),name:label(x.name),scene:parseScene(sceneForRule(r))})
  }else if(x.type==='template-apply'){
   const t=c.templates.find(t=>t.id===x.id);if(!t||typeof x.key!=='string'||!validKey(x.key))throw Error('Template not found')
-  saveScene(db,x.key,t.scene,x.key);return
+  const r=rules(db).find(r=>r.key===x.key);if(!r)throw Error('Alert not found');saveScene(db,x.key,applyTemplateScene(t.scene,sceneForRule(r),r),r.title);return
  }else if(x.type==='template-delete'){if(!c.templates.some(t=>t.id===x.id))throw Error('Template not found');c.templates=c.templates.filter(t=>t.id!==x.id)}
  else if(x.type==='variant-save'||x.type==='variant-delete'){
   if(typeof x.key!=='string'||!validKey(x.key))throw Error('Invalid alert')
@@ -88,7 +88,7 @@ export function libraryAction(db:DatabaseSync,value:unknown){
   if(x.id!==undefined&&!old)throw Error('Variant not found')
   const t=c.templates.find(t=>t.id===x.templateId)
   if(!t&&!(old&&x.templateId===''))throw Error('Template not found')
-  const v={id:old?.id??randomUUID(),name:x.name,scene:t?.scene??old!.scene,weight:x.weight,minCount:x.minCount,maxCount:x.maxCount,minMonths:x.minMonths,categoryId:x.categoryId}
+  const v={id:old?.id??randomUUID(),name:x.name,scene:t?applyTemplateScene(t.scene,sceneForRule(r),r):old!.scene,weight:x.weight,minCount:x.minCount,maxCount:x.maxCount,minMonths:x.minMonths,categoryId:x.categoryId}
   saveRule(db,{...r,variants:parseVariants([...variants.filter(y=>y.id!==v.id),v])});return
  }
  else throw Error('Invalid library action')
