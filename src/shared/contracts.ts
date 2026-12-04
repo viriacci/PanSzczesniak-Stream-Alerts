@@ -9,7 +9,11 @@ import type { QueueCommand, QueueState } from './queue'
 import type { AlertState, AlertRule, Reward } from './alerts'
 import type { LayoutPreferences } from './layout'
 
+export type CloseChoice='minimize'|'quit'|'back'
 export const IPC = {
+  closeReady:'pssa:window:close-ready',
+  closeRequest:'pssa:window:close-request',
+  closeChoice:'pssa:window:close-choice',
   obsDockStatus:'pssa:obs:dock-status',
   updateDownload:'pssa:update:download',
   updateDockReminder:'pssa:update:dock-reminder',
@@ -70,6 +74,9 @@ export interface SystemStatus {
 }
 
 export interface PssaApi {
+  closeReady():Promise<void>
+  onCloseRequest(callback:(canMinimize:boolean)=>void):()=>void
+  closeChoice(choice:CloseChoice):Promise<void>
   obsDockStatus():Promise<'missing'|'update'|'current'|'unavailable'>
   updateDownload(alsoDock:boolean,version:string,sha256:string):Promise<'cancelled'|'manual'|'launched'>
   updateDockReminder():Promise<boolean>

@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { IPC, type PssaApi } from '../shared/contracts'
 
 const api: PssaApi = {
+  closeReady:()=>ipcRenderer.invoke(IPC.closeReady),
+  onCloseRequest:callback=>{const listener=(_event:unknown,value:unknown)=>{if(typeof value==='boolean')callback(value)};ipcRenderer.on(IPC.closeRequest,listener);return()=>{ipcRenderer.removeListener(IPC.closeRequest,listener)}},
+  closeChoice:choice=>ipcRenderer.invoke(IPC.closeChoice,choice),
   obsDockStatus:()=>ipcRenderer.invoke(IPC.obsDockStatus),
   updateDownload:(alsoDock,version,sha256)=>ipcRenderer.invoke(IPC.updateDownload,alsoDock,version,sha256),
   updateDockReminder:()=>ipcRenderer.invoke(IPC.updateDockReminder),

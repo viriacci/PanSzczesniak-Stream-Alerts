@@ -12,7 +12,7 @@ import { getCompact, setCompact, schemaVersion } from './database'
 import { getLayout, setLayout } from './database/layout'
 import { isTrustedDocument } from './security/ipc-policy'
 
-export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: string, version: string, alerts:AlertsService,obs:ObsService,agent:AgentBridge|undefined,runtime:RuntimeService): () => void {
+export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: string, version: string, alerts:AlertsService,obs:ObsService,agent:AgentBridge|undefined,runtime:RuntimeService,closeControls:{ready:()=>void;choose:(choice:'minimize'|'quit'|'back')=>void}): () => void {
   function authorize(event: IpcMainInvokeEvent): void {
     const frame = event.senderFrame
     if (window.isDestroyed() || event.sender !== window.webContents ||
@@ -43,6 +43,8 @@ export function registerIpc(window: BrowserWindow, db: DatabaseSync, document: s
     return setLayout(db, args[0])
   })
   const handlers: [string,number,(...args:any[])=>unknown][] = [
+   [IPC.closeReady,0,()=>closeControls.ready()],
+   [IPC.closeChoice,1,choice=>{if(choice!=='minimize'&&choice!=='quit'&&choice!=='back')throw Error('Invalid close choice');return closeControls.choose(choice)}],
    [IPC.obsDockStatus,0,()=>obsDockStatus()],
    [IPC.installObsDock,0,async()=>{const ok=await installObsDock(window);if(ok)runtime.clearDockUpdateReminder();return ok}],
    [IPC.updateDownload,3,(value,version,sha256)=>runtime.downloadUpdate(value,version,sha256)],

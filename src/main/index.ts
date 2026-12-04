@@ -24,6 +24,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { readWindowState, writeWindowState } from './window-state'
 import {SCHEMA_VERSION,  openDatabase } from './database'
 import { registerIpc } from './ipc'
+import {IPC,type CloseChoice} from '../shared/contracts'
 import { createLogger } from './logger'
 
 const agentMode=process.argv.includes('--pssa-agent')
@@ -97,7 +98,7 @@ async function start(): Promise<void> {
   obs=activeObs
   if(!smoke)activeObs.start()
   if(!smoke){agent=new AgentBridge(directory,async()=>activeAlerts.reloadOverlay());agent.start()}
-  let modeGeneration=0,loading:Promise<void>|undefined,closePromptOpen=false,smokeCloseChoice:number|undefined
+  let modeGeneration=0,loading:Promise<void>|undefined
   function rememberWindow(w:BrowserWindow){
    if(cleaned||smoke||w.isDestroyed())return
    try{writeWindowState(activeDb,{bounds:w.getNormalBounds(),maximized:w.isMaximized()})}catch{console.warn('PSSA: unable to persist window bounds')}
@@ -115,23 +116,32 @@ async function start(): Promise<void> {
    w.webContents.on('will-navigate',event=>event.preventDefault())
    w.webContents.on('will-attach-webview',event=>event.preventDefault())
    w.webContents.on('render-process-gone',(_e,details)=>{if(details.reason==='clean-exit')return;log('renderer-gone');if(smoke)fail();else if(!cleaned&&window===w)dialog.showErrorBox(BRAND,'Interfejs uległ awarii. Uruchom aplikację ponownie.')})
+   let closeReady=false,closePending=false
+   const canMinimize=()=>!!tray||smoke
+   const chooseClose=(choice:CloseChoice)=>{
+    if(!closePending||cleaned||window!==w||w.isDestroyed())throw Error('No active close request')
+    if(choice==='minimize'&&!canMinimize())throw Error('Zasobnik systemowy jest niedostępny.')
+    closePending=false
+    if(choice==='minimize'){backgrounded=true;modeGeneration++;w.hide()}
+    if(choice==='quit')setImmediate(()=>{if(!cleaned)app.quit()})
+   }
+   w.webContents.on('did-start-loading',()=>{closeReady=false;closePending=false})
    w.on('close',event=>{
     rememberWindow(w)
-    if(cleaned||(smoke&&smokeCloseChoice===undefined))return
+    if(cleaned)return
     event.preventDefault()
-    if(closePromptOpen)return
-    closePromptOpen=true
-    const canHide=!!tray||smoke
-    const choice=smoke?Promise.resolve({response:smokeCloseChoice!}):dialog.showMessageBox(w,{type:'question',title:'Zamknąć PSSA?',message:'Co zrobić z PSSA?',detail:canHide?'Schowanie do zasobnika pozostawia alerty, połączenia i bieżącą edycję aktywne.':'Zasobnik systemowy jest niedostępny.',buttons:canHide?['Schowaj do zasobnika','Zamknij program','Anuluj']:['Zamknij program','Anuluj'],defaultId:canHide?0:1,cancelId:canHide?2:1})
-    void choice.then(({response})=>{
-     if(cleaned||window!==w||w.isDestroyed())return
-     if(canHide&&response===0){backgrounded=true;modeGeneration++;w.hide();return}
-     if(response===(canHide?1:0))app.quit()
-    }).catch(()=>{if(!cleaned&&!w.isDestroyed())dialog.showErrorBox(BRAND,'Nie udało się otworzyć okna zamykania.')}).finally(()=>{closePromptOpen=false;smokeCloseChoice=undefined})
+    if(closePending)return
+    closePending=true
+    if(closeReady&&!w.webContents.isCrashed()){w.webContents.send(IPC.closeRequest,canMinimize());return}
+    // Fallback when the renderer has not initialized or has crashed.
+    const hide=canMinimize()
+    void dialog.showMessageBox(w,{type:'question',title:'PSSA',message:'Co chcesz zrobić?',buttons:hide?['Minimalizuj','Zamknij PSSA','Wróć']:['Zamknij PSSA','Wróć'],defaultId:hide?0:1,cancelId:hide?2:1}).then(({response})=>{
+     if(!cleaned&&window===w&&!w.isDestroyed()&&closePending)chooseClose(hide?(response===0?'minimize':response===1?'quit':'back'):(response===0?'quit':'back'))
+    }).catch(()=>{closePending=false})
    })
    w.once('closed',()=>{if(window===w){window=undefined;disposeIpc?.();disposeIpc=undefined}})
    if(state.maximized&&!smoke)w.maximize()
-   disposeIpc=registerIpc(w,activeDb,document,app.getVersion(),activeAlerts,activeObs,agent,runtime!)
+   disposeIpc=registerIpc(w,activeDb,document,app.getVersion(),activeAlerts,activeObs,agent,runtime!,{ready:()=>{closeReady=true},choose:chooseClose})
    return w
   }
   const showWindow=async(show=true)=>{
@@ -358,8 +368,13 @@ async function start(): Promise<void> {
     const measurement=runtime.beginMeasurement(false).active
     if(!measurement||measurement.samples!==1)throw Error('Measurement start smoke failed')
     const oldId=activeWindow.id
-    smokeCloseChoice=2;activeWindow.close();await new Promise(resolve=>setTimeout(resolve,80));if(activeWindow.isDestroyed()||backgrounded||window!==activeWindow)throw Error('Cancel close did not preserve window')
-    smokeCloseChoice=0;activeWindow.close();await new Promise(resolve=>setTimeout(resolve,80));if(activeWindow.isDestroyed()||!backgrounded||window!==activeWindow||activeWindow.isVisible())throw Error('Tray hide did not preserve window')
+    const chooseCloseInUi=async(label:string)=>{
+     activeWindow.close()
+     const result=await activeWindow.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<100;i++){const v=f();if(v)return v;await new Promise(r=>setTimeout(r,50))}throw Error('Close dialog timeout')};const d=await wait(()=>document.querySelector('.pssa-close-dialog[open]'));if(!d.textContent.includes('Co chcesz zrobić?')||!['Minimalizuj','Zamknij PSSA','Wróć'].every(s=>[...d.querySelectorAll('button')].some(b=>b.textContent.trim()===s)))throw Error('Close dialog choices missing');[...d.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}).click();await wait(()=>!document.querySelector('.pssa-close-dialog[open]'));return true})()`)
+     if(!result)throw Error('Close dialog action failed')
+    }
+    await chooseCloseInUi('Wróć');if(activeWindow.isDestroyed()||backgrounded||window!==activeWindow)throw Error('Cancel close did not preserve window')
+    await chooseCloseInUi('Minimalizuj');if(activeWindow.isDestroyed()||!backgrounded||window!==activeWindow||activeWindow.isVisible())throw Error('Tray hide did not preserve window')
     await showWindow(false);if(backgrounded||window!==activeWindow)throw Error('Tray restore did not reuse window')
     hibernate();if(window||!activeWindow.isDestroyed())throw Error('Background did not release window')
     if(!dockDescriptor)throw Error('Dock descriptor unavailable');
