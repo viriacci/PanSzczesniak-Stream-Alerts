@@ -2,7 +2,7 @@ import {fitLayerDuration,replaceLayerMedia} from './media-duration.ts'
 import {makeLayer,parseScene,type Scene,type Layer,type Animation} from './scene.ts'
 import {normalizeLayout,validMedia,type AlertRule} from './alerts.ts'
 export function titleStyle(layer:Layer,reward:boolean):Layer{
- const {accentVariable,accentAfter,accentColor,...base}=layer
+ const {accentVariable,accentVariables,accentAfter,accentColor,...base}=layer
  return {...base,font:'Segoe UI',fontSize:64,fontWeight:700,color:'#ffffff',shadow:true,backgroundOpacity:0,borderWidth:0,borderStyle:'none',...(reward?{accentColor:'#e3c048',accentAfter:' odbiera '}:{})}
 }
 export function sceneForRule(rule:AlertRule):Scene{
@@ -39,8 +39,8 @@ export function applyTemplateScene(template:Scene,destination:Scene,rule:AlertRu
  const text=target?.text??'{alert}',reward=rule.key.startsWith('reward:')
  return parseScene({...template,layers:template.layers.map(l=>{
   if(l.id!==source.id)return l
-  const {accentAfter,accentVariable,...style}=l
-  const semantic=target?.accentVariable?{accentVariable:target.accentVariable}:target?.accentAfter?{accentAfter:target.accentAfter}:reward?{accentAfter:' odbiera '}:{}
+  const {accentAfter,accentVariable,accentVariables,...style}=l
+  const semantic=target?.accentVariables!==undefined?{accentVariables:target.accentVariables}:target?.accentVariable?{accentVariable:target.accentVariable}:target?.accentAfter?{accentAfter:target.accentAfter}:reward?{accentAfter:' odbiera '}:{}
   return {...style,text,...semantic}
  })})
 }
