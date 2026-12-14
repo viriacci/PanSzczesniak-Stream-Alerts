@@ -8,3 +8,16 @@ test('template result omits obsolete optional title accents and round-trips thro
 
 test('all template layers are normalized, including undefined optional fields on secondary layers',()=>{const raid=defaultRule('raid'),source=sceneForRule(defaultRule('follow'));source.layers.push({...source.layers[0]!,id:'secondary',text:'Logo',accentColor:undefined,accentAfter:undefined,shadow:undefined});const result=applyTemplateScene(source,sceneForRule(raid),raid);assert.equal(result.layers[1]!.text,'Logo');assert.deepEqual(JSON.parse(JSON.stringify(result)),result);assert.equal(Object.hasOwn(result.layers[1]!,'accentColor'),false);assert.equal(source.layers.length,2)})
 test('destination reward text and semantic accent are retained',()=>{const reward=defaultRule('reward:example'),source=sceneForRule(defaultRule('follow')),target=sceneForRule(reward);target.layers[0]!.text='{user} odbiera {reward}';target.layers[0]!.accentVariable='reward';source.layers[0]!.accentColor='#abcdef';const result=applyTemplateScene(source,target,reward);assert.equal(result.layers[0]!.text,target.layers[0]!.text);assert.equal(result.layers[0]!.accentVariable,'reward');assert.equal(result.layers[0]!.accentColor,'#abcdef');assert.deepEqual(JSON.parse(JSON.stringify(result)),result)})
+
+test('templates retain multiple destination accents and explicit no-accent state',()=>{
+ const rule=defaultRule('raid'),source=sceneForRule(defaultRule('follow')),target=sceneForRule(rule)
+ source.layers[0]!.accentVariables=['reward'];source.layers[0]!.accentColor='#abcdef'
+ target.layers[0]!.text='{user} / {viewers}';target.layers[0]!.accentVariables=['user','viewers']
+ const result=applyTemplateScene(source,target,rule)
+ assert.deepEqual(result.layers[0]!.accentVariables,['user','viewers'])
+ assert.equal(result.layers[0]!.accentColor,'#abcdef')
+ assert.equal(result.layers[0]!.text,target.layers[0]!.text)
+ target.layers[0]!.accentVariables=[]
+ assert.deepEqual(applyTemplateScene(source,target,rule).layers[0]!.accentVariables,[])
+ assert.equal(Object.hasOwn(applyTemplateScene(source,sceneForRule(rule),rule).layers[0]!,'accentVariables'),false)
+})

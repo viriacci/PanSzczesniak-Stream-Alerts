@@ -150,3 +150,40 @@ test('GIF layers restart on replay and activation without reloading static image
   if(savedResize)Object.defineProperty(globalThis,'ResizeObserver',savedResize);else Reflect.deleteProperty(globalThis,'ResizeObserver')
  }
 })
+
+test('multiple accent variables round-trip, deduplicate and reject invalid keys',()=>{
+ const s=fixture(),layer={...s.layers[0]!,accentVariables:['user','viewers'],accentColor:'#e3c048'}
+ const scene={...s,layers:[layer]}
+ assert.deepEqual(parseScene(JSON.parse(JSON.stringify(scene))),scene)
+ assert.deepEqual(parseScene({...s,layers:[{...layer,accentVariables:['user','user','bits']}]}).layers[0]?.accentVariables,['user','bits'])
+ assert.throws(()=>parseScene({...s,layers:[{...layer,accentVariables:['unknown']}]}))
+ assert.throws(()=>parseScene({...s,layers:[{...layer,accentVariables:'user'}]}))
+ const db=openDatabase(':memory:')
+ try{saveScene(db,'raid',scene,'Raid');assert.deepEqual(rules(db).find(r=>r.key==='raid')?.scene,scene)}finally{db.close()}
+})
+test('serialized scene player highlights multiple and repeated variables, and preserves legacy behavior',()=>{
+ const oldDoc=Object.getOwnPropertyDescriptor(globalThis,'document'),oldResize=Object.getOwnPropertyDescriptor(globalThis,'ResizeObserver')
+ class ElementStub{
+  children:ElementStub[]=[];style:Record<string,string>={};clientWidth=1920;clientHeight=1080;textContent=''
+  append(...nodes:ElementStub[]){this.children.push(...nodes)}
+  replaceChildren(){this.children=[]}
+ }
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>new ElementStub(),createTextNode:(text:string)=>Object.assign(new ElementStub(),{textContent:text})}})
+ Object.defineProperty(globalThis,'ResizeObserver',{configurable:true,value:class{observe(){} disconnect(){}}})
+ try{
+  const playerFactory=new Function('return ('+createScenePlayer.toString()+')')() as typeof createScenePlayer
+  const render=(options:Partial<Scene['layers'][number]>)=>{
+   const root=new ElementStub(),scene={...fixture(),layers:[{...fixture().layers[0]!,text:'{user} / {viewers} / {bits} / {user}',accentColor:'#e3c048',...options}]}
+   const player=playerFactory(root as unknown as HTMLElement,scene,'alert','',100,()=>{},sampleLayer,{user:'Viewer',viewers:'25',bits:'25'})
+   const layer=root.children[0]!.children[0]!,tokens=layer.children[0]?.children.filter(n=>n.style.color==='#e3c048').map(n=>n.textContent)??[]
+   player.dispose();return tokens
+  }
+  assert.deepEqual(render({accentVariables:['user','viewers']}),['Viewer','25','Viewer'])
+  assert.deepEqual(render({accentVariable:'bits'}),['25'])
+  assert.deepEqual(render({accentVariables:[],accentVariable:'user',accentAfter:' / '}),[])
+  assert.deepEqual(render({accentAfter:'Viewer / '}),['25 / 25 / Viewer'])
+ }finally{
+  if(oldDoc)Object.defineProperty(globalThis,'document',oldDoc);else Reflect.deleteProperty(globalThis,'document')
+  if(oldResize)Object.defineProperty(globalThis,'ResizeObserver',oldResize);else Reflect.deleteProperty(globalThis,'ResizeObserver')
+ }
+})
