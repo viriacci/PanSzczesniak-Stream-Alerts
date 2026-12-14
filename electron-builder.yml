@@ -1,5 +1,7 @@
 appId: pl.panszczesniak.pssa.dev
 productName: PSSA
+# GitHub Actions publishes verified installers; PSSA uses its own updater.
+publish: null
 directories:
   output: dist
 fileOptions:
