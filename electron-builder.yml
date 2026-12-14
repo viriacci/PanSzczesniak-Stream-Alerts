@@ -2,22 +2,24 @@ appId: pl.panszczesniak.pssa.dev
 productName: PSSA
 directories:
   output: dist
-files:
-  - out/**/*
-  - '!out/**/*.map'
-  - package.json
-extraResources:
-  - from: src/renderer/src/assets/pssa-card.png
-    to: branding/pssa-card.png
-  - from: build/obs-dock
-    to: obs-dock
-    filter:
-      - pssa-control-dock.dll
-      - COPYING
-asar: true
-asarUnpack:
-  - out/main/**/*
-npmRebuild: false
+fileOptions:
+  files:
+    - out/**/*
+    - '!out/**/*.map'
+    - package.json
+  extraResources:
+    - from: src/renderer/src/assets/pssa-card.png
+      to: branding/pssa-card.png
+    - from: build/obs-dock
+      to: obs-dock
+      filter:
+        - pssa-control-dock.dll
+        - COPYING
+asar:
+  unpack:
+    - out/main/**/*
+nativeModules:
+  npmRebuild: false
 win:
   target: nsis
   executableName: PSSA 2 Dev
